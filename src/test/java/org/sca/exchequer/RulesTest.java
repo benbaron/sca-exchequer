@@ -36,7 +36,7 @@ public class RulesTest {
                 var cell=wb.getSheet(ref.getSheetName()).getRow(ref.getRow()).getCell(ref.getCol());
                 return new BigDecimal(cell.getRawValue());
             };
-            var actual=Rules.calculate(read);
+            var actual=Statements.calculate(read);
             actual.forEach((k,v)->check(v.compareTo(read.apply(k))==0,k));
             System.out.println(actual.size()+" cached statement cells matched");
         }

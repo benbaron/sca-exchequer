@@ -9,21 +9,22 @@ import java.util.*;
 public final class Main {
     public static void main(String[] args) throws IOException {
         String command = args.length == 0 ? "summary" : args[0];
-        if (command.equals("calculate") && args.length == 2) {
+        if ((command.equals("calculate") || command.equals("statements")) && args.length == 2) {
             var values = new Properties();
             try (var reader = Files.newBufferedReader(Path.of(args[1]))) {
                 values.load(reader);
             }
-            Rules.calculate(key -> {
+            java.util.function.Function<String, BigDecimal> read = key -> {
                 String text = values.getProperty(key);
                 if (text == null) throw new IllegalArgumentException("Missing input " + key);
                 return new BigDecimal(text.trim());
-            }).forEach((key, value) -> System.out.println(key + "=" + value.toPlainString()));
+            };
+            (command.equals("statements") ? Statements.calculate(read) : Rules.calculate(read)).forEach((key, value) -> System.out.println(key + "=" + value.toPlainString()));
             return;
         }
         if (!Set.of("summary","lookup","errors").contains(command)
                 || (command.equals("lookup") ? args.length != 2 : args.length > 1)) {
-            throw new IllegalArgumentException("Use summary, lookup Sheet!A1, errors or calculate FILE");
+            throw new IllegalArgumentException("Use summary, lookup Sheet!A1, errors, statements FILE or calculate FILE");
         }
         var counts = new LinkedHashMap<String,Integer>();
         int total = 0, errors = 0;
