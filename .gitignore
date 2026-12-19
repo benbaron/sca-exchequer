@@ -1,0 +1,6 @@
+target/
+*.xlsx
+*.xlsm
+*.class
+private/
+*.properties

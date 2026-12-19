@@ -1,0 +1,58 @@
+package org.sca.exchequer;
+
+import java.io.*;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+
+public final class Main {
+    public static void main(String[] args) throws IOException {
+        String command = args.length == 0 ? "summary" : args[0];
+        if (command.equals("calculate") && args.length == 2) {
+            var values = new Properties();
+            try (var reader = Files.newBufferedReader(Path.of(args[1]))) {
+                values.load(reader);
+            }
+            Rules.calculate(key -> {
+                String text = values.getProperty(key);
+                if (text == null) throw new IllegalArgumentException("Missing input " + key);
+                return new BigDecimal(text.trim());
+            }).forEach((key, value) -> System.out.println(key + "=" + value.toPlainString()));
+            return;
+        }
+        if (!Set.of("summary","lookup","errors").contains(command)
+                || (command.equals("lookup") ? args.length != 2 : args.length > 1)) {
+            throw new IllegalArgumentException("Use summary, lookup Sheet!A1, errors or calculate FILE");
+        }
+        var counts = new LinkedHashMap<String,Integer>();
+        int total = 0, errors = 0;
+        try (var reader = new BufferedReader(new InputStreamReader(
+                Main.class.getResourceAsStream("/formulas.tsv"), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                int tab = line.indexOf('\t');
+                if (command.equals("lookup")) {
+                    if (line.substring(0,tab).equalsIgnoreCase(args[1])) {
+                        System.out.println(line);
+                        return;
+                    }
+                    continue;
+                }
+                total++;
+                counts.merge(line.substring(0,line.indexOf('!')),1,Integer::sum);
+                if (line.contains("#REF!")) {
+                    errors++;
+                    if (command.equals("errors")) System.out.println(line);
+                }
+            }
+        }
+        if (command.equals("lookup")) throw new IllegalArgumentException("No formula at "+args[1]);
+        if (command.equals("summary")) {
+            counts.putIfAbsent("Notes",0);
+            counts.forEach((name,n) -> System.out.println(name+" "+n));
+            System.out.println("Formula cells: "+total);
+        }
+        System.out.println("Formulas containing #REF!: "+errors);
+    }
+}
