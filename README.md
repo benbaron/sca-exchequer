@@ -8,11 +8,12 @@ Use JDK 21 and Maven 3.9. From this folder run
 
 ```sh
 mvn package
-java -jar target/sca-exchequer-0.2.0.jar summary
-java -jar target/sca-exchequer-0.2.0.jar lookup 'Ledger!U10'
-java -jar target/sca-exchequer-0.2.0.jar errors
-java -jar target/sca-exchequer-0.2.0.jar calculate examples/synthetic.txt
-java -jar target/sca-exchequer-0.2.0.jar statements examples/statements.txt
+java -jar target/sca-exchequer-0.3.0.jar summary
+java -jar target/sca-exchequer-0.3.0.jar lookup 'Ledger!U10'
+java -jar target/sca-exchequer-0.3.0.jar errors
+java -jar target/sca-exchequer-0.3.0.jar calculate examples/synthetic.txt
+java -jar target/sca-exchequer-0.3.0.jar statements examples/statements.txt
+java -jar target/sca-exchequer-0.3.0.jar schedules examples/schedules.txt
 ```
 
 The JAR runs with Java alone. The catalog holds 736,705 expanded formula texts from 19 sheets. Notes is the twentieth sheet and contains no formulas. The errors command lists seven explicit broken references. It does not evaluate formulas or detect propagated errors.
@@ -25,7 +26,7 @@ Rules implements 17 statement outputs and the Ledger U statement month helper. C
 mvn test -DargLine=-Xmx5g -Dworkbook="/absolute/path/to/reference.xlsx"
 ```
 
-Without this option the private test skips. It compares 191 calculated outputs with stored numeric caches. This checks translation, not accounting correctness. Apache POI and the original Exchequer extraction utility live in test scope. Keep real workbooks and input files outside the project. The packaged catalog contains expressions only, including their original formula literals. Read it as text.
+Without this option the private test skips. It compares 8,134 calculated outputs with stored numeric caches. This checks translation, not accounting correctness. Apache POI and the original Exchequer extraction utility live in test scope. Keep real workbooks and input files outside the project. The packaged catalog contains expressions only, including their original formula literals. Read it as text.
 
 ## Expanded statement calculations (0.2.0)
 
@@ -39,4 +40,16 @@ Use statements with examples/statements.txt as the schedule input format. It com
 | Summary AB10 | Merchant NMR classification between H41 and H43 |
 | Both statements | IncomeStmt H45, BalanceStmt J35:J37 and IncomeStmt H46:H47 |
 
-The next dependency boundary is the ledger category lookups and the upstream bank and asset schedules. The program still accepts those results as inputs. The reference comparison checks saved values without recalculating Excel.
+## Supporting schedules (0.3.0)
+
+The schedules command chains ledger classification, bank balances and asset totals into statements. Its 8,134 output addresses include the 191 previous results. The synthetic sample produces net income 35 and a zero difference. Use a separate private input file for your own data.
+
+Inputs use UTF-8 Java properties and worksheet addresses. Omitted numeric amounts mean zero. Only include the selected quarter's bank amounts and active inputs. The CLI rejects unused keys. A sparse file can omit real activity, so completeness must be checked separately.
+
+* Supply Summary!H6 (year) and H7 (quarter 1–4). Ledger rows 9–608 use D for transaction date, Q for optional reversal date and M for recognition timing. Supply ISO dates or whole Excel 1900-system serials. AE25 on Summary defines current timing. Each split prefix A through D combines with H for amount, I for income category, J for expense category and K for expense function. Supply unique classification labels on Summary Y16:Y36, AB16:AB44 and AE21/20/22 (administration, activity, fundraising). The reference applies reversal filtering to expense totals only. Missing or unmapped current classifications cause errors.
+* Bank openings use Summary G19:G28. Accounts B14, B29 and every fifteenth row through B149 identify interest status against Summary AH17 (no) and AH16 (yes). Closing amounts use Accounts H/K/N/Q for Q1–Q4 at rows 9,24,39,56,69,84,99,114,129. The fourth row follows X55 literally. The last account uses X145 directly.
+* Assets&Inventory rows 11–519 supply AN/AW accumulated depreciation, AX:AZ functional depreciation, BZ:CC and CK:CN opening and closing values, CP:CS costs and CZ:DB disposal amounts. The standard template category order and Q4 depreciation trigger are assumed.
+* Other direct inputs remain Summary G/H rows 13–15, 32–34 and 45–47, Summary AB10, Outstanding AH57/AH60 and BalanceStmt H27/I27. Use 1 or 0 for AB10.
+* Private checks normalize empty cached split amounts and bank balances to numeric zero. The test compares calculated values with cached results, including any discrepancies already present. It does not establish accounting correctness or full workbook equivalence.
+
+Next dependencies include bank reconciliation from cleared movements, item-level valuation and depreciation, and outstanding and supplemental open items.

@@ -31,14 +31,28 @@ public class RulesTest {
         org.junit.jupiter.api.Assumptions.assumeTrue(path!=null);
         try (var stream=Files.newInputStream(Path.of(path));
              var wb=new XSSFWorkbook(stream)) {
+            var blanks=new java.util.concurrent.atomic.AtomicInteger();
             java.util.function.Function<String,BigDecimal> read = key -> {
                 var ref=new CellReference(key);
                 var cell=wb.getSheet(ref.getSheetName()).getRow(ref.getRow()).getCell(ref.getCol());
+                if ("".equals(cell.getRawValue()) && key.matches("(Ledger![A-D][OR]|BalanceStmt![UV]|Accounts!X)[0-9]+")) {
+                    blanks.incrementAndGet();
+                    return BigDecimal.ZERO;
+                }
                 return new BigDecimal(cell.getRawValue());
             };
-            var actual=Statements.calculate(read);
+            var actual=Schedules.calculate(key -> {
+                var ref=new CellReference(key);
+                var row=wb.getSheet(ref.getSheetName()).getRow(ref.getRow());
+                var cell=row==null ? null : row.getCell(ref.getCol());
+                if (cell==null) return "";
+                var type=cell.getCellType()==org.apache.poi.ss.usermodel.CellType.FORMULA
+                    ? cell.getCachedFormulaResultType() : cell.getCellType();
+                return type==org.apache.poi.ss.usermodel.CellType.STRING
+                    ? cell.getStringCellValue() : cell.getRawValue();
+            });
             actual.forEach((k,v)->check(v.compareTo(read.apply(k))==0,k));
-            System.out.println(actual.size()+" cached statement cells matched");
+            System.out.println(actual.size()+" cached outputs matched, blank amounts normalized: "+blanks+"");
         }
     }
 }

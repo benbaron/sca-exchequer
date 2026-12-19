@@ -1,0 +1,167 @@
+package org.sca.exchequer;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.*;
+import java.util.function.Function;
+import static java.math.BigDecimal.ZERO;
+import static java.math.BigDecimal.ONE;
+
+/** Sparse worksheet inputs for the 2026-03 template. Only source cells are read. */
+final class Schedules {
+    private static final String L="Ledger!", S="Summary!", I="IncomeStmt!",
+            B="BalanceStmt!", A="Assets&Inventory!", BANK="Accounts!";
+    private final Function<String,String> input;
+    private final Map<String,BigDecimal> out = new LinkedHashMap<>();
+    private final int year, quarter;
+
+    private Schedules(Function<String,String> input) {
+        this.input = input;
+        year = number(S+"H6").intValueExact();
+        quarter = number(S+"H7").intValueExact();
+        if (year < 1901 || year > 9999 || quarter < 1 || quarter > 4)
+            throw new IllegalArgumentException("Expected reporting year in Summary!H6 and quarter 1-4 in Summary!H7");
+    }
+
+    private String text(String key) {
+        return Objects.requireNonNullElse(input.apply(key), "");
+    }
+
+    private BigDecimal number(String key) {
+        String raw = text(key);
+        if (raw.isEmpty()) return ZERO;
+        try { return new BigDecimal(raw); }
+        catch (NumberFormatException e) { throw new IllegalArgumentException("Invalid amount at "+key); }
+    }
+
+    private LocalDate date(String key) {
+        String raw = text(key);
+        if (raw.isEmpty()) return null;
+        if (raw.contains("-")) return LocalDate.parse(raw);
+        return LocalDate.of(1899,12,30).plusDays(number(key).longValueExact());
+    }
+
+    private static int index(List<String> names, String value, String key) {
+        for (int n=0; n<names.size(); n++)
+            if (!value.isEmpty() && value.equalsIgnoreCase(names.get(n))) return n;
+        throw new IllegalArgumentException("Unmapped classification at "+key);
+    }
+
+    private void ledger() {
+        var revenues = new ArrayList<String>();
+        var costs = new ArrayList<String>();
+        for (int r=16; r<=36; r++) revenues.add(text(S+"Y"+r));
+        for (int r=16; r<=44; r++) costs.add(text(S+"AB"+r));
+        var functions = List.of(text(S+"AE21"),text(S+"AE20"),text(S+"AE22"));
+        String now = text(S+"AE25");
+        String[] incomeCols = {"SX","SY","SZ","TA"};
+        String[] expenseCols = {"TG","TH","TI","TJ","TK","TL","TM","TN","TO","TP","TQ","TR"};
+        for (int r=9; r<=608; r++) {
+            var transaction = date(L+"D"+r);
+            var reversal = date(L+"Q"+r);
+            int month = Rules.statementMonth(transaction,year,true);
+            boolean included = month>0 && month<=3*quarter;
+            boolean active = reversal==null || reversal.getYear()!=year || reversal.getMonthValue()>3*quarter;
+            boolean current = !now.isEmpty() && now.equalsIgnoreCase(text(L+"M"+r));
+            out.put(L+"V"+r,BigDecimal.valueOf(month));
+            out.put(L+"W"+r,included?ONE:ZERO);
+            out.put(L+"X"+r,active?ONE:ZERO);
+            out.put(L+"HW"+r,current?ONE:ZERO);
+            for (int split=0; split<4; split++) {
+                String base=L+"ABCD".charAt(split);
+                var amount=number(base+"H"+r);
+                String inc=text(base+"I"+r), exp=text(base+"J"+r);
+                var signed=exp.isEmpty()?amount:amount.negate();
+                var expense=included && current && active ? amount : ZERO;
+                out.put(base+"O"+r,signed);
+                out.put(base+"R"+r,expense);
+                if (amount.signum()==0) continue;
+                if (transaction==null || now.isEmpty() || text(L+"M"+r).isEmpty())
+                    throw new IllegalArgumentException("Missing date or timing for Ledger row "+r);
+                if (!included || !current) continue;
+                if (inc.isEmpty()==exp.isEmpty())
+                    throw new IllegalArgumentException("Expected one category at "+base+"H"+r);
+                // The template's income SUMIFS omits the reversal criterion used for expenses.
+                if (!inc.isEmpty()) {
+                    int row=9+index(revenues,inc,base+"I"+r);
+                    out.merge(L+incomeCols[split]+row,signed,BigDecimal::add);
+                } else if (active) {
+                    int row=9+index(costs,exp,base+"J"+r);
+                    int fn=index(functions,text(base+"K"+r),base+"K"+r);
+                    out.merge(L+expenseCols[3*split+fn]+row,expense,BigDecimal::add);
+                }
+            }
+        }
+        for (int r=9; r<=29; r++) {
+            var total=ZERO;
+            for (String col:incomeCols) {
+                out.putIfAbsent(L+col+r,ZERO);
+                total=total.add(out.get(L+col+r));
+            }
+            out.put(L+"TB"+r,total);
+            out.put(I+"L"+(r-6),total);
+        }
+        for (int r=9; r<=37; r++) {
+            var total=ZERO;
+            for (int fn=0; fn<3; fn++) {
+                var subtotal=ZERO;
+                for (int split=0; split<4; split++) {
+                    String key=L+expenseCols[3*split+fn]+r;
+                    out.putIfAbsent(key,ZERO);
+                    subtotal=subtotal.add(out.get(key));
+                }
+                out.put(L+"T"+"STU".charAt(fn)+r,subtotal);
+                out.put(I+"LMN".charAt(fn)+(r+21),subtotal);
+                total=total.add(subtotal);
+            }
+            out.put(L+"TV"+r,total);
+        }
+    }
+
+    private void banks() {
+        for (String col:List.of("P","Q"))
+            for (int r=10;r<=11;r++) out.put(B+col+r,ZERO);
+        for (int n=0; n<10; n++) {
+            int base=10+n*15;
+            var opening=number(S+"G"+(19+n));
+            // X55 selects row 56. X145 is a literal, unlike the first nine accounts.
+            var closing=n==9 ? number(BANK+"X145") :
+                    number(BANK+"HKNQ".charAt(quarter-1)+(n==3?56:base-1));
+            if (n<9) out.put(BANK+"X"+base,closing);
+            out.put(B+"U"+(9+n),opening);
+            out.put(B+"V"+(9+n),closing);
+            if (opening.signum()==0 && closing.signum()==0) continue;
+            String key=BANK+"B"+(base+4);
+            int row=10+index(List.of(text(S+"AH17"),text(S+"AH16")),text(key),key);
+            out.merge(B+"P"+row,opening,BigDecimal::add);
+            out.merge(B+"Q"+row,closing,BigDecimal::add);
+        }
+    }
+
+    private void assets() {
+        for (String col:"AN AW AX AY AZ BZ CA CB CC CK CL CM CN CP CQ CR CS CZ DA DB".split(" "))
+            out.put(A+col+10,Rules.sum(this::number,A+col,11,519));
+        out.put(A+"BD2",quarter==4?ONE:ZERO);
+        for (int side=0;side<2;side++) {
+            String col=S+"GH".charAt(side);
+            out.put(col+38,out.get(A+(side==0?"BZ10":"CK10")));
+            out.put(col+39,out.get(A+(side==0?"CB10":"CM10")).add(out.get(A+(side==0?"CC10":"CN10"))));
+            out.put(col+40,out.get(A+(side==0?"AN10":"AW10")).negate());
+            out.put(col+41,out.get(A+(side==0?"CA10":"CL10")));
+        }
+        // Standard inventory, 5-year, 7-year and appreciable item order.
+        out.put(I+"Q3",out.get(A+"CP10"));
+        out.put(I+"Q6",out.get(A+"CR10"));
+        out.put(I+"Q7",out.get(A+"CS10"));
+        out.put(I+"Q8",out.get(A+"CQ10"));
+    }
+
+    static Map<String,BigDecimal> calculate(Function<String,String> input) {
+        var s=new Schedules(input);
+        s.ledger();
+        s.banks();
+        s.assets();
+        s.out.putAll(Statements.calculate(k -> s.out.containsKey(k)?s.out.get(k):s.number(k)));
+        return s.out;
+    }
+}
