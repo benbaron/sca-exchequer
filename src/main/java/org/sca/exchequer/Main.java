@@ -9,17 +9,31 @@ import java.util.*;
 public final class Main {
     public static void main(String[] args) throws IOException {
         String command = args.length == 0 ? "summary" : args[0];
-        if ((command.equals("schedules") || command.equals("calculate") || command.equals("statements")) && args.length == 2) {
+        if (command.equals("family") && args.length == 2) {
+            System.out.println(FormulaFamily.lookup(args[1]));
+            return;
+        }
+        if (command.equals("clearing") && args.length == 4) {
+            var decision = ClearingReview.review(args[1], args[2], java.time.LocalDate.parse(args[3]));
+            System.out.println(decision.status().map(Enum::name).orElse(decision.action().name()));
+            return;
+        }
+        if (command.equals("role") && args.length == 2) {
+            System.out.println(Architecture.lookup(args[1]));
+            return;
+        }
+        if ((command.equals("reconcile") || command.equals("schedules") || command.equals("calculate") || command.equals("statements")) && args.length == 2) {
             var values = new Properties();
             try (var reader = Files.newBufferedReader(Path.of(args[1]))) {
                 values.load(reader);
             }
-            if (command.equals("schedules")) {
+            if (command.equals("schedules") || command.equals("reconcile")) {
                 var unused = new TreeSet<>(values.stringPropertyNames());
-                var results = Schedules.calculate(key -> {
+                java.util.function.Function<String,String> source = key -> {
                     unused.remove(key);
                     return values.getProperty(key);
-                });
+                };
+                var results = command.equals("reconcile") ? Schedules.reconcile(source) : Schedules.calculate(source);
                 if (!unused.isEmpty())
                     throw new IllegalArgumentException("Unexpected or inactive inputs: " + unused);
                 results.forEach((k,v) -> System.out.println(k+"="+v.toPlainString()));
@@ -35,7 +49,7 @@ public final class Main {
         }
         if (!Set.of("summary","lookup","errors").contains(command)
                 || (command.equals("lookup") ? args.length != 2 : args.length > 1)) {
-            throw new IllegalArgumentException("Use summary, lookup Sheet!A1, errors, schedules FILE, statements FILE or calculate FILE");
+            throw new IllegalArgumentException("Use family Sheet!A1, clearing ISSUED CLEARED CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules FILE, statements FILE or calculate FILE");
         }
         var counts = new LinkedHashMap<String,Integer>();
         int total = 0, errors = 0;

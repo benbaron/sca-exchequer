@@ -156,9 +156,87 @@ final class Schedules {
         out.put(I+"Q8",out.get(A+"CQ10"));
     }
 
+    private LocalDate checkedDate(String key) {
+        try {
+            return date(key);
+        } catch (java.time.DateTimeException | ArithmeticException | IllegalArgumentException e) {
+            throw new IllegalArgumentException("Expected a valid date or blank at "+key);
+        }
+    }
+
+    private boolean matches(String key,String setting) {
+        return !text(key).isEmpty() && text(key).equalsIgnoreCase(text(S+setting));
+    }
+
+    private void outstanding() {
+        for (String key:List.of("Y35","AB42","AB43","AE25"))
+            if (text(S+key).isBlank()) throw new IllegalArgumentException("Missing classification "+S+key);
+        var opening = new ArrayList<Outstanding.Item>();
+        var movements = new ArrayList<Outstanding.Movement>();
+        String o="Outstanding!";
+        for (int r=14;r<=33;r++) {
+            var amount=number(o+"K"+r);
+            if (amount.signum()!=0)
+                opening.add(new Outstanding.Item(amount,!text(o+"E"+r).isEmpty(),
+                        checkedDate(o+"F"+r),checkedDate(o+"L"+r)));
+        }
+        for (int r=9;r<=608;r++) {
+            var net=ZERO;
+            var badDebt=ZERO;
+            for (char split : "ABCD".toCharArray()) {
+                var amount=out.get(L+split+"O"+r);
+                net=net.add(amount);
+                if (matches(L+split+"J"+r,"AB42")) badDebt=badDebt.add(amount);
+            }
+            out.put(L+"C"+r,net);
+            if (net.signum()==0) continue;
+            var issued=checkedDate(L+"D"+r);
+            var cleared=checkedDate(L+"E"+r);
+            if (text(L+"K"+r).isEmpty()) throw new IllegalArgumentException("Missing bank timing at Ledger!K"+r);
+            // FU is a review flag. HR still uses the recorded date.
+            boolean early=cleared!=null && cleared.isAfter(LocalDate.of(year,1,1)) && cleared.isBefore(issued);
+            out.put(L+"FU"+r,early?ONE:ZERO);
+            var item=new Outstanding.Item(net,!text(L+"F"+r).isEmpty(),cleared,checkedDate(L+"Q"+r));
+            movements.add(new Outstanding.Movement(r,issued,item,matches(L+"K"+r,"AE25"),
+                    matches(L+"AI"+r,"Y35") || matches(L+"AJ"+r,"AB43"),badDebt.signum()!=0));
+        }
+        var end=java.time.YearMonth.of(year,quarter*3).atEndOfMonth();
+        var result=Outstanding.calculate(end,opening,movements);
+        int row=41;
+        for (var m:result.selected()) {
+            if (row>325) throw new IllegalArgumentException("Outstanding register exceeds template row 325");
+            out.put(o+"P"+row,BigDecimal.valueOf(m.sourceRow()));
+            out.put(o+"K"+row,m.item().amount());
+            row++;
+        }
+        int n=0;
+        for (var kind:Outstanding.Kind.values()) {
+            var v=result.totals().get(kind);
+            out.put(o+"AG"+(53+n),v.opening());
+            out.put(o+"AH"+(53+n),v.resolved());
+            out.put(o+"AI"+(53+n),v.additions());
+            out.put(o+"AJ"+(53+n),v.closing());
+            out.put(S+"G"+(13+n),v.opening());
+            out.put(S+"H"+(13+n),v.closing());
+            n++;
+        }
+        out.put(o+"AH57",result.reversedPayments());
+        out.put(o+"AH60",result.reversedReceipts());
+        for (String col:List.of("G","H")) out.put(S+col+16,Rules.sum(out::get,S+col,13,15));
+    }
+
+    static Map<String,BigDecimal> reconcile(Function<String,String> input) {
+        return calculate(input,true);
+    }
+
     static Map<String,BigDecimal> calculate(Function<String,String> input) {
+        return calculate(input,false);
+    }
+
+    private static Map<String,BigDecimal> calculate(Function<String,String> input, boolean reconcile) {
         var s=new Schedules(input);
         s.ledger();
+        if (reconcile) s.outstanding();
         s.banks();
         s.assets();
         s.out.putAll(Statements.calculate(k -> s.out.containsKey(k)?s.out.get(k):s.number(k)));
