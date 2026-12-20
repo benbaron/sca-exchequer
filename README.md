@@ -197,3 +197,13 @@ relate to cash and how the report checks each transfer date.
 Run `java -jar target/sca-exchequer-0.7.0.jar report examples/budget.txt`.
 The [budget trace](docs/BUDGET.md) explains event results, variances and the
 adjustments that reconcile budget activity to the change in net worth.
+
+## Transaction and payment registers
+
+Run any of the [register commands](docs/REGISTERS.md) with a sparse ledger file.
+
+```sh
+java -jar target/sca-exchequer-0.7.0.jar transactions examples/registers.txt
+java -jar target/sca-exchequer-0.7.0.jar payments examples/registers.txt
+java -jar target/sca-exchequer-0.7.0.jar outstanding examples/registers.txt
+```
