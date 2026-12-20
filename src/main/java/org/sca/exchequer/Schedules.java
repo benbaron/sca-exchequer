@@ -453,6 +453,7 @@ final class Schedules
         if (statement.get("ChangeNetWorth").compareTo(lines.get("ChangeNetWorth")) != 0)
             throw new IllegalStateException("Balance and statement disagree on ChangeNetWorth");
         lines.putAll(statement);
+        schedule.funds(warnings);
         var difference = lines.get("ReconciliationDifference");
         if (difference.signum() != 0)
             warnings.add("ReconciliationDifference " + difference + " requires review before closing.");
@@ -505,4 +506,113 @@ final class Schedules
         s.out.putAll(Statements.calculate(k -> s.out.containsKey(k) ? s.out.get(k) : s.number(k)));
         return s.out;
     }
+
+    /**
+     * Checks declared fund balances independently of transfer activity. A transfer
+     * moves money between funds without changing the branch's available resources.
+     *
+     * @param warnings review items shared with the bank and statement checks
+     * @see #ledger()
+     */
+    private void funds(List<String> warnings)
+    {
+        var names = new TreeMap<String, Integer>(String.CASE_INSENSITIVE_ORDER);
+        var opening = ZERO;
+        var closing = ZERO;
+        boolean supplied = false;
+        for (int i = 0; i < fields("FundName").size(); i++)
+        {
+            String nameKey = fields("FundName").get(i);
+            String name = text(nameKey).strip();
+            String start = fields("FundOpening").get(i);
+            String end = fields("FundClosing").get(i);
+            if (name.isEmpty() && text(start).isEmpty() && text(end).isEmpty())
+                continue;
+            supplied = true;
+            if (name.isEmpty())
+                warnings.add("Missing " + nameKey);
+            else if (names.putIfAbsent(name, i + 1) != null)
+                throw new IllegalArgumentException("Duplicate fund at " + nameKey);
+            opening = opening.add(number(start));
+            closing = closing.add(number(end));
+            out.put(fields("FundChange").get(i), Rules.round(number(end).subtract(number(start))));
+        }
+        if (supplied)
+        {
+            checkFunds("Opening", Rules.round(opening), warnings);
+            checkFunds("Closing", Rules.round(closing), warnings);
+            out.put("FundTotalChange", out.get("ClosingFundTotal").subtract(out.get("OpeningFundTotal")));
+        }
+        transfers(names, warnings);
+    }
+
+    /**
+     * Compares declarations with cash plus short-term assets less obligations.
+     * Inventory, equipment, regalia and newsletter liabilities are excluded.
+     *
+     * @param period Opening or Closing
+     * @param total rounded sum of the declarations
+     * @param warnings destination for differences
+     */
+    private void checkFunds(String period, BigDecimal total, List<String> warnings)
+    {
+        var basis = out.get(period + "Cash").add(out.get(period + "InterestBearingCash"));
+        for (String asset : List.of("Receivables", "PrepaidExpenses", "OtherAssets"))
+            basis = basis.add(out.get(period + asset));
+        for (String debt : List.of("DeferredRevenue", "Payables", "OtherLiabilities"))
+            basis = basis.subtract(out.get(period + debt));
+        basis = Rules.round(basis);
+        out.put(period + "FundTotal", total);
+        out.put(period + "FundBasis", basis);
+        var difference = total.subtract(basis);
+        out.put(period + "FundDifference", difference);
+        if (difference.signum() != 0)
+            warnings.add(period + "FundDifference " + difference);
+    }
+
+    /**
+     * Selects transfers by the first split and groups the entire signed entry
+     * by issue date. Opposite differences on different dates must remain visible.
+     *
+     * @param names case-insensitive lookup of declared fund numbers
+     * @param warnings destination for unknown funds and unbalanced dates
+     */
+    private void transfers(Map<String, Integer> names, List<String> warnings)
+    {
+        var days = new TreeMap<LocalDate, BigDecimal>();
+        var incoming = ZERO;
+        var outgoing = ZERO;
+        for (int i = 0; i < fields("LedgerFund").size(); i++)
+        {
+            if (!matches(fields("Split1Revenue").get(i), "RevenueLabelTransferIn")
+                    && !matches(fields("Split1Expense").get(i), "ExpenseLabelTransferOut"))
+                continue;
+            var amount = ZERO;
+            for (int part = 1; part <= 4; part++)
+                amount = amount.add(out.get(fields("Split" + part + "Signed").get(i)));
+            if (amount.signum() == 0)
+                continue;
+            days.merge(date(fields("LedgerIssueDate").get(i)), amount, BigDecimal::add);
+            String key = fields("LedgerFund").get(i);
+            Integer fund = names.get(text(key).strip());
+            if (fund == null)
+                warnings.add("Missing or unknown " + key);
+            else
+                out.merge((amount.signum() < 0 ? "FundTransfersOut_" : "FundTransfersIn_") + fund,
+                          amount, BigDecimal::add);
+            if (amount.signum() < 0)
+                outgoing = outgoing.add(amount);
+            else
+                incoming = incoming.add(amount);
+        }
+        out.put("FundTransfersOut", outgoing);
+        out.put("FundTransfersIn", incoming);
+        out.put("FundTransferDifference", incoming.add(outgoing));
+        days.forEach((day, amount) ->
+        {
+            if (amount.signum() != 0)
+                warnings.add("FundTransferDifference on " + day + " is " + amount);
+        });
+    }
+
 }

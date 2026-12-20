@@ -276,6 +276,17 @@ public final class WorkbookNames
         rows("Summary!AE", 20, "", "ActivityLabel AdministrationLabel FundraisingLabel");
         rows("Summary!AE", 24, "", "AlternateTiming CurrentTiming FutureTiming");
         rows("Summary!AH", 16, "", "InterestYes InterestNo");
+        series("FundName", "Summary!B", 59, 88);
+        series("FundOpening", "Summary!G", 59, 88);
+        series("FundClosing", "Summary!H", 59, 88);
+        series("FundChange", "Summary!I", 59, 88);
+        bind("OpeningFundTotal", "Summary!G89");
+        bind("ClosingFundTotal", "Summary!H89");
+        bind("FundTotalChange", "Summary!I89");
+        bind("OpeningFundBasis", "Summary!G96");
+        bind("ClosingFundBasis", "Summary!H96");
+        rows("FundTransfers!E", 7, "", "FundTransfersOut FundTransfersIn FundTransferDifference");
+        series("LedgerFund", "Ledger!N", FIRST_LEDGER_ROW, 608);
         series("AccountName", "Summary!B", 19, 28);
         series("AccountOpening", "Summary!G", 19, 28);
         for (String pair :
