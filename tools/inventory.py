@@ -7,6 +7,7 @@ root = Path(__file__).resolve().parents[1]
 resources = root/'src/main/resources'
 book = zipfile.ZipFile(sys.argv[1])
 def xml(name):
+    """Parse an XML part under xl after removing its default namespace."""
     return ET.fromstring(re.sub(b' xmlns="[^"]+"', b'', book.read('xl/'+name+'.xml')))
 
 sheets = [s.get('name') for s in xml('workbook').find('sheets')]
@@ -18,11 +19,13 @@ reports = {'BalanceStmt','IncomeStmt','AllChecksTfrs','FundTransfers','WorkbookS
 assert len(sheets)==20 and sheets[10]=='Ledger' and sheets[-1]=='Notes'
 address = re.compile(r'([A-Z]+)([0-9]+)')
 def colnum(c):
+    """Convert column letters to one-based coordinates for range comparisons."""
     n=0
     for ch in c: n=n*26+ord(ch)-64
     return n
 
 def spans(nodes, attr):
+    """Convert space-separated worksheet areas into inclusive numeric rectangles."""
     result=[]
     for node in nodes:
         for area in node.get(attr,'').split():
@@ -35,6 +38,7 @@ quotes=re.compile(r'"(?:[^"]|"")*"')
 cross=re.compile(r"(?:'([^']+)'|([A-Za-z0-9_]+))!")
 functions=re.compile(r'([A-Z]+)\(')
 def classify(sheet,c,r,kind,blue,valid,formula):
+    """Infer cell responsibilities from the sheet, address, content, fill and validation evidence."""
     key=c+str(r)
     tags=set()
     evidence=set()

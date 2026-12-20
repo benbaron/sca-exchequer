@@ -16,22 +16,26 @@ DYNAMIC = re.compile(r'INDIRECT\(([^()]*)\)',re.I)
 NS = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 
 def split(cell):
+    """Split an uppercase A1 address into column letters and a one-based row."""
     col,row = re.fullmatch(r'([A-Z]+)([0-9]+)',cell).groups()
     return col,int(row)
 
 def column(col):
+    """Convert Excel column letters to a one-based column number."""
     n=0
     for c in col:
         n=n*26+ord(c)-64
     return n
 
 def parents(sheet, formula):
+    """Yield qualified cell and range references while ignoring quoted formula strings."""
     code=STRING.sub(' ',formula).replace('$','')
     for m in REF.finditer(code):
         name=m[1][:-1].strip("'") if m[1] else sheet
         yield name+'!'+m[2]+(':'+m[3] if m[3] else '')
 
 def covers(edge, target):
+    """Check whether a dependency names the target or contains it within a same-sheet range."""
     if ':' not in edge:
         return edge==target
     sheet,area=edge.split('!')
@@ -44,6 +48,7 @@ def covers(edge, target):
 
 class Workbook:
     def __init__(self,path,sheets):
+        """Open the workbook, verify sheet order and load shared strings and fill identifiers."""
         self.zip=zipfile.ZipFile(path)
         self.sheets=[s.get('name') for s in ET.fromstring(self.zip.read('xl/workbook.xml')).iter(NS+'sheet')]
         if self.sheets!=sheets:
@@ -54,6 +59,7 @@ class Workbook:
 
     @lru_cache(maxsize=4)
     def page(self,sheet):
+        """Cache worksheet values, visible blue input hints and formula flags by address."""
         data={}
         hidden=set()
         path='xl/worksheets/sheet%d.xml'%(self.sheets.index(sheet)+1)
@@ -77,10 +83,12 @@ class Workbook:
         return data
 
     def read(self,key):
+        """Return a cell's value and style and formula flags, using empty defaults for absent cells."""
         sheet,cell=key.split('!')
         return self.page(sheet).get(cell,(None,False,False))
 
 def resolve(sheet,expr,read):
+    """Resolve a simple INDIRECT concatenation from literals and cached cells, or return None."""
     pieces=[]
     for term in expr.replace('$','').split('&'):
         term=term.strip()
@@ -100,6 +108,7 @@ def resolve(sheet,expr,read):
 
 class Trace:
     def __init__(self,path=None):
+        """Index formula text and row roles, optionally loading workbook evidence for dynamic links."""
         self.roles={}
         self.sheets=[]
         with (DATA/'architecture.tsv').open(encoding='utf8') as stream:
@@ -114,6 +123,7 @@ class Trace:
             self.formulas=dict(line.rstrip('\n').split('\t',1) for line in stream)
 
     def edges(self,key):
+        """Collect direct dependencies and report broken, cached and unresolved dynamic references."""
         sheet=key.split('!')[0]
         formula=self.formulas.get(key,'')
         edges=list(dict.fromkeys(parents(sheet,formula)))
@@ -163,11 +173,13 @@ class Trace:
         return ' | '.join(labels)
 
     def label(self,key):
+        """Combine a cell description with nearby table labels when available."""
         label=self.description(key)
         context=self.context(key)
         return label+(' ['+context+']' if context else '')
 
     def description(self,key):
+        """Describe a range, formula or source cell using catalog roles and available workbook evidence."""
         if ':' in key:
             return 'range (select a member to descend)'
         if key in self.formulas:
@@ -184,6 +196,7 @@ class Trace:
         return 'unknown or unstored'
 
     def tree(self,key,depth,seen):
+        """Print a depth-limited dependency tree while tracking previously visited cells."""
         print('  '*len(seen)+key+'  '+self.label(key))
         if key in seen or depth==0 or key not in self.formulas:
             return
@@ -194,6 +207,7 @@ class Trace:
             self.tree(parent,depth-1,seen+[key])
 
     def path(self,keys):
+        """Print a proposed backward chain and reject any step without a verified dependency."""
         for index,key in enumerate(keys):
             print(key+'  '+self.label(key))
             if index+1==len(keys):

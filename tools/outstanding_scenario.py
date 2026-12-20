@@ -10,15 +10,23 @@ args=parser.parse_args()
 if not 9<=args.blank_row<=608:
     parser.error("Ledger row must be 9 through 608")
 t=Trace(args.workbook)
-def val(k):return t.book.read(k)[0] or ''
-def num(k):return D(val(k) or '0')
-def day(k):return date(1899,12,30)+timedelta(days=int(num(k))) if val(k) else None
+def val(k):
+    """Read a cached workbook value, treating missing cells as empty text."""
+    return t.book.read(k)[0] or ''
+def num(k):
+    """Convert a cached amount to decimal with zero for blanks."""
+    return D(val(k) or '0')
+def day(k):
+    """Read an Excel serial as a date, leaving absent dates unset."""
+    return date(1899,12,30)+timedelta(days=int(num(k))) if val(k) else None
 year=int(num('Summary!H6'))
 month=3*int(num('Summary!H7'))
 now=val('Summary!AE25')
 selected=[]
 for n in range(9,609):
- def key(c):return 'Ledger!'+c+str(n)
+ def key(c):
+     """Build a ledger address for the row currently under review."""
+     return 'Ledger!'+c+str(n)
  d=day(key('D'))
  if not d or d.year!=year or d.month>month or val(key('K'))!=now:continue
  if val(key('AI'))==val('Summary!Y35') or val(key('AJ'))==val('Summary!AB43'):continue

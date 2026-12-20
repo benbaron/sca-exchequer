@@ -9,9 +9,30 @@ import java.util.Optional;
 final class ClearingReview {
     enum Status { OUTSIDE_PERIOD, OUTSTANDING, CLEARED }
     enum Action { CORRECT_ISSUE_DATE, CORRECT_STATEMENT_DATE, SHOW_STATUS }
+    /**
+     * Result of validating a payment for display.
+     *
+     * @param action next action for the caller
+     * @param status payment status when the dates are valid
+     */
     record Decision(Action action, Optional<Status> status) {}
 
+    /**
+     * An issued payment with an optional statement date.
+     *
+     * @param issued payment issue date
+     * @param cleared date on the statement, empty if still outstanding
+     */
     record Payment(LocalDate issued, Optional<LocalDate> cleared) {
+        /**
+         * Requires an issue date and an explicit optional clearance. A payment cannot clear before
+         * issue.
+         *
+         * @param issued date the payment was issued
+         * @param cleared optional statement date, empty for a pending payment
+         * @throws IllegalArgumentException if clearance precedes issue
+         * @throws NullPointerException if either argument is null
+         */
         Payment {
             Objects.requireNonNull(issued);
             Objects.requireNonNull(cleared);
@@ -19,6 +40,13 @@ final class ClearingReview {
                 throw new IllegalArgumentException("Clearing precedes issue");
         }
 
+        /**
+         * Determines status at an inclusive cutoff. A future clearance leaves an already issued
+         * payment outstanding.
+         *
+         * @param cutoff last calendar day included in the report
+         * @return payment status as of the cutoff
+         */
         Status at(LocalDate cutoff) {
             if (issued.isAfter(cutoff)) return Status.OUTSIDE_PERIOD;
             return cleared.filter(d -> !d.isAfter(cutoff)).isPresent()
@@ -26,6 +54,16 @@ final class ClearingReview {
         }
     }
 
+    /**
+     * Parses ISO dates and directs the caller to the first field needing correction. An empty
+     * statement date means uncleared. Only valid date pairs yield a status.
+     *
+     * @param issued ISO issue date to validate
+     * @param statement ISO statement date or the empty string for a pending payment
+     * @param cutoff last calendar day included in the report
+     * @return correction action or a decision carrying the payment status
+     * @see Payment#at
+     */
     static Decision review(String issued, String statement, LocalDate cutoff) {
         LocalDate date;
         try {

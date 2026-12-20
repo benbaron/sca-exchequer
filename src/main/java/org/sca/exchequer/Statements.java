@@ -11,20 +11,55 @@ final class Statements {
     private final Map<String, BigDecimal> cells = new LinkedHashMap<>();
     private final Function<String, BigDecimal> source;
 
+    /**
+     * Creates an empty statement calculation backed by a reader for numeric schedule lines.
+     *
+     * @param source numeric schedule reader keyed by sheet-qualified address
+     */
     private Statements(Function<String, BigDecimal> source) { this.source = source; }
 
+    /**
+     * Returns a previously computed amount or reads the source schedule when the address has
+     * not yet been calculated.
+     *
+     * @param key sheet-qualified address of the source cell
+     * @return calculated amount or its source value
+     */
     private BigDecimal value(String key) {
         return cells.containsKey(key) ? cells.get(key) : source.apply(key);
     }
 
+    /**
+     * Resolves a local income statement address through the same calculated-cell lookup as
+     * other statements.
+     *
+     * @param key local IncomeStmt address such as {@code L12}
+     * @return amount at the requested income statement address
+     */
     private BigDecimal income(String key) { return value(I + key); }
 
+    /**
+     * Calculates only the cash lines needed by the bank report from outstanding totals and
+     * account classifications.
+     *
+     * @param source numeric schedule reader keyed by sheet-qualified address
+     * @return cash detail, subtotals and changes keyed by balance statement address
+     * @see #cashRows
+     */
     static Map<String,BigDecimal> cash(Function<String,BigDecimal> source) {
         var statement=new Statements(source);
         statement.cashRows();
         return statement.cells;
     }
 
+    /**
+     * Combines signed outstanding items with non-interest-bearing balances and carries
+     * interest-bearing cash separately.
+     * <p>J12 sums individually rounded changes. J15 rounds the difference of the totals, so
+     * fractional cents can make these two values differ.
+     *
+     * @see BankReport#read
+     */
     private void cashRows() {
         for (int side = 0; side < 2; side++) {
             String summary = "Summary!" + "GH".charAt(side);
@@ -41,6 +76,10 @@ final class Statements {
         cells.put(B+"J12", Rules.sum(this::value,B+"J",8,11));
     }
 
+    /**
+     * Adds asset and liability lines to the cash rows and computes changes. Row 27 retains the
+     * unrounded difference used by the template.
+     */
     private void balance() {
         cashRows();
         int[] assets = {32,38,41,39,40,33,34};
@@ -58,6 +97,10 @@ final class Statements {
         }
     }
 
+    /**
+     * Maps revenue schedules into direct receipts and gross receipts less costs. Reversed
+     * opening payments and receipts feed separate statement adjustments.
+     */
     private void revenue() {
         cells.put(I+"Q9", Rules.sum(this::value,I+"Q",6,8));
         cells.put(I+"Q20", value("Outstanding!AH57").negate());
@@ -73,12 +116,25 @@ final class Statements {
         cells.put(I+"H20",income("L14").add(income("L19")).add(income("Q20")).add(income("L18")));
     }
 
+    /**
+     * Writes gross receipts, associated costs and their difference into columns F, G and H of
+     * one revenue row.
+     *
+     * @param row one-based worksheet row
+     * @param gross revenue before deducting associated costs
+     * @param cost amount to subtract from gross receipts
+     */
     private void grossLessCost(int row, BigDecimal gross, BigDecimal cost) {
         cells.put(I+"F"+row,gross);
         cells.put(I+"G"+row,cost);
         cells.put(I+"H"+row,gross.subtract(cost));
     }
 
+    /**
+     * Allocates expenses across three functions and computes the remaining expense lines.
+     * <p>Depreciation is enabled by the asset schedule. The merchant entity flag moves the
+     * remittance between rows 41 and 43 without changing total expense.
+     */
     private void expenses() {
         int[] categories = {30,56,31,0,35,36,37,38,41,42,44,45,0,46,47};
         boolean depreciation = value("Assets&Inventory!BD2").signum()!=0;
@@ -105,6 +161,14 @@ final class Statements {
         cells.put(I+"H43",income("O50").add(income("O51")).add(sameEntity ? income("O33") : BigDecimal.ZERO));
     }
 
+    /**
+     * Builds balance and income lines before passing the completed details to the net worth
+     * and reconciliation rules.
+     *
+     * @param source numeric schedule reader keyed by sheet-qualified address
+     * @return statement lines, totals and reconciliation differences
+     * @see Rules#calculate
+     */
     static Map<String,BigDecimal> calculate(Function<String,BigDecimal> source) {
         var s = new Statements(source);
         s.balance();

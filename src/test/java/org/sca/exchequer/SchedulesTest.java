@@ -6,15 +6,22 @@ import java.util.Properties;
 import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Exercises input mapping and period selection. */
 class SchedulesTest {
     private final Properties p=new Properties();
 
+    /**
+     * Loads a clean schedule fixture to isolate changes between tests.
+     *
+     * @throws Exception if the example input cannot be loaded
+     */
     @BeforeEach void load() throws Exception {
         try (var reader=Files.newBufferedReader(Path.of("examples/schedules.txt"))) {
             p.load(reader);
         }
     }
 
+    /** Checks how reporting cutoffs and reversal dates affect recognized activity. */
     @Test void cutoffAndReversal() {
         var result=Schedules.calculate(p::getProperty);
         assertEquals(new BigDecimal("35"),result.get("IncomeStmt!H45"));
@@ -26,6 +33,10 @@ class SchedulesTest {
         assertEquals(new BigDecimal("-15"),Schedules.calculate(p::getProperty).get("IncomeStmt!H45"));
     }
 
+    /**
+     * Checks split routing by category, function and timing and rejects incomplete
+     * classifications.
+     */
     @Test void splitClassificationAndTiming() {
         p.setProperty("Ledger!BH9","3");
         p.setProperty("Ledger!BI9","REGISTRATION");
@@ -38,6 +49,7 @@ class SchedulesTest {
         assertThrows(IllegalArgumentException.class,()->Schedules.calculate(p::getProperty));
     }
 
+    /** Exercises special bank mappings and the year-end asset schedules. */
     @Test void bankExceptionsAndYearEndAssets() {
         p.setProperty("Summary!H7","4");
         p.setProperty("Accounts!B59","Yes");

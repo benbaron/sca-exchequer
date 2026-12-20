@@ -15,6 +15,11 @@ final class Schedules {
     private final Map<String,BigDecimal> out = new LinkedHashMap<>();
     private final int year, quarter;
 
+    /**
+     * Binds the sparse input reader to a validated reporting year and quarter.
+     *
+     * @param input sparse source-cell reader keyed by worksheet address
+     */
     private Schedules(Function<String,String> input) {
         this.input = input;
         year = number(S+"H6").intValueExact();
@@ -23,10 +28,24 @@ final class Schedules {
             throw new IllegalArgumentException("Expected reporting year in Summary!H6 and quarter 1-4 in Summary!H7");
     }
 
+    /**
+     * Reads a source cell and normalizes missing text to the empty string.
+     *
+     * @param key sheet-qualified address of the source cell
+     * @return cell text, or an empty string for an absent cell
+     */
     private String text(String key) {
         return Objects.requireNonNullElse(input.apply(key), "");
     }
 
+    /**
+     * Reads an unrounded decimal, interpreting a blank schedule amount as zero and identifying
+     * malformed cells by address.
+     *
+     * @param key sheet-qualified address of the source cell
+     * @return decimal amount or zero for an absent or empty cell
+     * @throws IllegalArgumentException if a nonblank amount cannot be parsed
+     */
     private BigDecimal number(String key) {
         String raw = text(key);
         if (raw.isEmpty()) return ZERO;
@@ -34,6 +53,12 @@ final class Schedules {
         catch (NumberFormatException e) { throw new IllegalArgumentException("Invalid amount at "+key); }
     }
 
+    /**
+     * Converts an optional ISO date or integral Excel date serial to a calendar date.
+     *
+     * @param key sheet-qualified address of the source cell
+     * @return calendar date, or {@code null} for a blank cell
+     */
     private LocalDate date(String key) {
         String raw = text(key);
         if (raw.isEmpty()) return null;
@@ -41,12 +66,31 @@ final class Schedules {
         return LocalDate.of(1899,12,30).plusDays(number(key).longValueExact());
     }
 
+    /**
+     * Finds a nonempty classification's zero-based position without regard to case. Reports
+     * the source address when no label matches.
+     *
+     * @param names ordered classification labels from the template
+     * @param value classification text to locate
+     * @param key sheet-qualified address of the source cell
+     * @return zero-based position of the first matching label
+     * @throws IllegalArgumentException if no nonempty classification matches
+     */
     private static int index(List<String> names, String value, String key) {
         for (int n=0; n<names.size(); n++)
             if (!value.isEmpty() && value.equalsIgnoreCase(names.get(n))) return n;
         throw new IllegalArgumentException("Unmapped classification at "+key);
     }
 
+    /**
+     * Aggregates four signed splits per ledger row into revenue categories and expense
+     * functions.
+     * <p>Bank timing and income recognition can differ. The income schedule uses the reporting
+     * period and recognition timing. The worksheet additionally excludes reversed expenses,
+     * but its revenue formulas omit that reversal test.
+     *
+     * @throws IllegalArgumentException if an included split lacks valid classification or timing
+     */
     private void ledger() {
         var revenues = new ArrayList<String>();
         var costs = new ArrayList<String>();
@@ -118,6 +162,11 @@ final class Schedules {
         }
     }
 
+    /**
+     * Groups ten opening and closing balances by interest flag for the statement.
+     * <p>The fourth slot selects adjusted row 56 and the tenth reads literal X145. Other slots
+     * use the quarter-end statement column.
+     */
     private void banks() {
         for (String col:List.of("P","Q"))
             for (int r=10;r<=11;r++) out.put(B+col+r,ZERO);
@@ -138,6 +187,11 @@ final class Schedules {
         }
     }
 
+    /**
+     * Totals asset detail rows 11 through 519 and maps them to balance and income schedules.
+     * Accumulated depreciation reduces assets, and the fourth quarter enables the annual
+     * depreciation expense.
+     */
     private void assets() {
         for (String col:"AN AW AX AY AZ BZ CA CB CC CK CL CM CN CP CQ CR CS CZ DA DB".split(" "))
             out.put(A+col+10,Rules.sum(this::number,A+col,11,519));
@@ -156,6 +210,15 @@ final class Schedules {
         out.put(I+"Q8",out.get(A+"CQ10"));
     }
 
+    /**
+     * Parses a date and translates calendar, serial and numeric errors into a diagnostic
+     * naming the input cell.
+     *
+     * @param key sheet-qualified address of the source cell
+     * @return parsed date or {@code null} for a blank cell
+     * @throws IllegalArgumentException if the source contains an invalid date
+     * @see #date
+     */
     private LocalDate checkedDate(String key) {
         try {
             return date(key);
@@ -164,16 +227,43 @@ final class Schedules {
         }
     }
 
+    /**
+     * Tests a nonempty ledger value against a Summary classification label without regard to
+     * case.
+     *
+     * @param key sheet-qualified address of the source cell
+     * @param setting local Summary address containing the expected label
+     * @return true for a nonempty match ignoring case
+     */
     private boolean matches(String key,String setting) {
         return !text(key).isEmpty() && text(key).equalsIgnoreCase(text(S+setting));
     }
 
+    /**
+     * Builds just the outstanding schedule from source fields and previously signed ledger
+     * splits, without requiring a full income schedule.
+     *
+     * @param input sparse source-cell reader keyed by worksheet address
+     * @param splits signed ledger amounts keyed by split output address
+     * @return register and summary amounts keyed by worksheet address
+     * @see Outstanding#calculate
+     */
     static Map<String,BigDecimal> outstanding(Function<String,String> input, Map<String,BigDecimal> splits) {
         var schedule=new Schedules(input);
         schedule.outstanding(splits);
         return schedule.out;
     }
 
+    /**
+     * Writes register entries, category totals and opening reversals into the current
+     * schedule.
+     * <p>Rows 41 through 325 retain source row numbers for tracing. The early-clearance flag
+     * is advisory. Selection still uses the recorded date. Register overflow is rejected to
+     * avoid truncating financial activity.
+     *
+     * @param splits signed ledger amounts keyed by split output address
+     * @see Outstanding#calculate
+     */
     private void outstanding(Map<String,BigDecimal> splits) {
         for (String key:List.of("Y35","AB42","AB43","AE25"))
             if (text(S+key).isBlank()) throw new IllegalArgumentException("Missing classification "+S+key);
@@ -231,14 +321,39 @@ final class Schedules {
         for (String col:List.of("G","H")) out.put(S+col+16,Rules.sum(out::get,S+col,13,15));
     }
 
+    /**
+     * Calculates statements after reconstructing outstanding amounts from opening items and
+     * ledger activity.
+     *
+     * @param input sparse source-cell reader keyed by worksheet address
+     * @return calculated schedules and statements including the rebuilt register
+     * @see Outstanding#calculate
+     * @see Statements#calculate
+     */
     static Map<String,BigDecimal> reconcile(Function<String,String> input) {
         return calculate(input,true);
     }
 
+    /**
+     * Calculates statements using supplied outstanding schedule balances.
+     *
+     * @param input sparse source-cell reader keyed by worksheet address
+     * @return calculated schedule and statement cells keyed by worksheet address
+     * @see #reconcile
+     */
     static Map<String,BigDecimal> calculate(Function<String,String> input) {
         return calculate(input,false);
     }
 
+    /**
+     * Runs the schedules in dependency order. Calculated cells take precedence over source
+     * values when assembling the statements.
+     *
+     * @param input sparse source-cell reader keyed by worksheet address
+     * @param reconcile whether to rebuild outstanding amounts from individual movements
+     * @return calculated schedule and statement cells keyed by worksheet address
+     * @see #reconcile
+     */
     private static Map<String,BigDecimal> calculate(Function<String,String> input, boolean reconcile) {
         var s=new Schedules(input);
         s.ledger();
