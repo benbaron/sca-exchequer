@@ -101,6 +101,11 @@ public class RulesTest
                 check(error.getMessage().contains("LedgerClearingDate_95"), error.getMessage());
                 var simulated = Schedules.reconcile(
                         key -> key.equals("LedgerClearingDate_95") ? "" : source.apply(key));
+                var integrated = Schedules.report(
+                        key -> key.equals("LedgerClearingDate_95") ? "" : source.apply(key));
+                for (String field : java.util.List.of("GrossIncome", "TotalExpenses", "NetIncome",
+                                                      "ChangeNetWorth", "ReconciliationDifference"))
+                    check(integrated.amounts().get(field).compareTo(simulated.get(field)) == 0, field);
                 check(simulated.get("RegisterSourceRow_3").intValueExact() == 103, "third outstanding item");
                 check(simulated.get("ReconciliationDifference").signum() == 0, "reconciliation");
                 check(simulated.get("NetIncome").compareTo(actual.get("NetIncome")) == 0, "income");

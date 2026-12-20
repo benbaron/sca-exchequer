@@ -244,8 +244,18 @@ final class Schedules
     {
         for (String field : assetFields())
             out.put("AssetTotal" + field, Rules.sum(this::number, "Asset" + field));
-        out.put("DepreciationEnabled", quarter == 4 ? ONE : ZERO);
         summarizeInventory(out);
+        inventoryCosts(out, quarter);
+    }
+
+    /**
+     * Supplies the sales deductions and year-end gate shared by both income paths.
+     * @param out named asset totals and destination statement inputs
+     * @param quarter reporting quarter, one through four
+     */
+    static void inventoryCosts(Map<String, BigDecimal> out, int quarter)
+    {
+        out.put("DepreciationEnabled", quarter == 4 ? ONE : ZERO);
         for (String type : List.of("Inventory", "FiveYear", "SevenYear", "Regalia"))
             out.put(type + "SaleCost", out.get("AssetTotal" + type + "Sold"));
     }
@@ -409,6 +419,44 @@ final class Schedules
         for (String period : List.of("Opening", "Closing"))
             out.put("Summary" + period + "OutstandingTotal",
                     Rules.sum(out::get, period + "OutstandingItems"));
+    }
+
+    /**
+     * Reconciles independently derived cash and net worth against recognized income and expenses.
+     * Bank results supply both cash classes. Inventory supplies sale costs and functional charges.
+     * @param source named inputs shared by all schedules
+     * @return named calculations and all review warnings, including an unexplained difference
+     * @throws IllegalArgumentException if cash classification or transaction inputs are incomplete
+     * @see BankReport#read
+     * @see AssetReport#netWorth(Function, boolean)
+     * @see Statements#calculate
+     */
+    static AssetReport.Balance report(Function<String, String> source)
+    {
+        var bank = BankReport.read(source);
+        if (!bank.cells().containsKey("ClosingCash"))
+            throw new IllegalArgumentException("Supply interest, transfer and bad-debt labels for ClosingCash");
+        var balance = AssetReport.netWorth(key ->
+        {
+            var amount = bank.cells().get(key);
+            return amount == null ? source.apply(key) : amount.toPlainString();
+        }, true);
+        var schedule = new Schedules(source);
+        schedule.ledger();
+        var lines = schedule.out;
+        lines.putAll(bank.cells());
+        lines.putAll(balance.amounts());
+        var warnings = new ArrayList<>(bank.warnings());
+        warnings.addAll(balance.warnings());
+        var statement = Statements.calculate(key -> key.equals("MerchantSameEntity")
+                ? schedule.number(key) : Objects.requireNonNull(lines.get(key), key));
+        if (statement.get("ChangeNetWorth").compareTo(lines.get("ChangeNetWorth")) != 0)
+            throw new IllegalStateException("Balance and statement disagree on ChangeNetWorth");
+        lines.putAll(statement);
+        var difference = lines.get("ReconciliationDifference");
+        if (difference.signum() != 0)
+            warnings.add("ReconciliationDifference " + difference + " requires review before closing.");
+        return new AssetReport.Balance(Collections.unmodifiableMap(lines), List.copyOf(warnings));
     }
 
     /**

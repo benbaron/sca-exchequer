@@ -396,6 +396,7 @@ public final class WorkbookNames
             series(prefix + "Item", column + "L", FIRST_LEDGER_ROW, 608);
             series(prefix + "Quantity", column + "M", FIRST_LEDGER_ROW, 608);
         }
+        series("ItemFunction", "Assets&Inventory!J", 11, 519);
         bind("ItemClassPlaceholder", "Summary!AI4");
         rows("Summary!AI", 5, "AssetLabel", "Inventory FiveYear SevenYear Regalia");
         for (String pair : List.of("B Acquired", "D OpeningUnits", "E OpeningCost", "I Class",

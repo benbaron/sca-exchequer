@@ -66,7 +66,7 @@ final class AssetReport
     {
         var report = new AssetReport(source, false);
         report.ledger();
-        report.inventory();
+        report.inventory(false);
         report.balance();
         return Collections.unmodifiableMap(report.out);
     }
@@ -89,9 +89,21 @@ final class AssetReport
      */
     static Balance netWorth(Function<String, String> source)
     {
+        return netWorth(source, false);
+    }
+
+    /**
+     * Optionally allocates inventory costs while building the balance statement.
+     * @param source named ledger, cash and opening detail
+     * @param allocate whether the income statement also needs functional expenses
+     * @return balance lines, requested inventory costs and warnings
+     * @see Schedules#report
+     */
+    static Balance netWorth(Function<String, String> source, boolean allocate)
+    {
         var report = new AssetReport(source, true);
         report.ledger();
-        report.inventory();
+        report.inventory(allocate);
         report.balance();
         report.liabilities();
         return new Balance(Collections.unmodifiableMap(report.out), List.copyOf(report.warnings));
@@ -370,8 +382,11 @@ final class AssetReport
         return BigDecimal.valueOf(points, 4);
     }
 
-    /** Values item detail before aggregating each class and subtracting accumulated depreciation. */
-    private void inventory()
+    /**
+     * Values each item and derives statement amounts from the same basis and accumulated rates.
+     * @param allocate whether to include costs of sales, depreciation and released assets
+     */
+    private void inventory(boolean allocate)
     {
         for (int i = 0; i < fields("ItemClass").size(); i++)
         {
@@ -392,9 +407,28 @@ final class AssetReport
                 continue;
             int age = input.year - acquired.getYear();
             var basis = item.cost.signum() == 0 ? opening : item.cost;
-            var closing = remaining(i, item, units, basis);
+            var quantities = valuation(i, item, units, basis);
+            var closing = quantities.closing();
             var prior = depreciation(type, age);
             var current = depreciation(type, age + (input.quarter == 4 ? 1 : 0));
+            if (allocate)
+            {
+                var unexpired = BigDecimal.ONE.subtract(prior);
+                out.put(fields("Asset" + type + "Sold").get(i), quantities.sold().multiply(unexpired));
+                var annualRate = depreciation(type, age + 1).subtract(prior);
+                var charge = Rules.round(closing.multiply(annualRate));
+                var disposal = quantities.removed().multiply(unexpired);
+                if (charge.signum() != 0 || disposal.signum() != 0)
+                {
+                    String functionKey = fields("ItemFunction").get(i);
+                    String functionLabel = input.text(functionKey);
+                    String function = WorkbookNames.functions().stream()
+                            .filter(f -> is(functionLabel, f + "Label")).findFirst()
+                            .orElseThrow(() -> new IllegalArgumentException("Missing or invalid " + functionKey));
+                    out.put(fields("Asset" + function + "Depreciation").get(i), charge);
+                    out.put(fields("Asset" + function + "Disposals").get(i), disposal);
+                }
+            }
             out.put(fields("AssetOpening" + type).get(i), age > 0 ? basis : ZERO);
             out.put(fields("AssetClosing" + type).get(i), closing);
             out.put(fields("AssetOpeningDepreciation").get(i), Rules.round(opening.multiply(prior).max(ZERO)));
@@ -407,6 +441,23 @@ final class AssetReport
                 out.put("AssetTotal" + field, Rules.sum(k -> out.getOrDefault(k, ZERO), "Asset" + field));
             }
         Schedules.summarizeInventory(out);
+        if (allocate)
+        {
+            for (String field : WorkbookNames.assetFields())
+                out.computeIfAbsent("AssetTotal" + field,
+                        ignored -> Rules.sum(k -> out.getOrDefault(k, ZERO), "Asset" + field));
+            Schedules.inventoryCosts(out, input.quarter);
+        }
+    }
+
+    /**
+     * Item values before applying accumulated depreciation.
+     * @param closing cost of units still held
+     * @param sold basis removed by sales
+     * @param removed basis removed without sales proceeds
+     */
+    private record Valuation(BigDecimal closing, BigDecimal sold, BigDecimal removed)
+    {
     }
 
     /**
@@ -415,9 +466,9 @@ final class AssetReport
      * @param stockItem eligible purchases and sales
      * @param units quantity brought forward
      * @param basis cost before disposals
-     * @return remaining cost rounded to cents
+     * @return remaining cost and separate costs for sales and releases
      */
-    private BigDecimal remaining(int index, Stock stockItem, BigDecimal units, BigDecimal basis)
+    private Valuation valuation(int index, Stock stockItem, BigDecimal units, BigDecimal basis)
     {
         var released = input.checkedDate(fields("ItemReleased").get(index));
         var removed = input.number(fields("ItemReleasedUnits").get(index));
@@ -427,12 +478,17 @@ final class AssetReport
         String price = fields("ItemAppraisedUnitValue").get(index);
         var available = units.add(stockItem.purchased).subtract(removed).subtract(stockItem.sold);
         var divisor = stockItem.purchased.signum() == 0 ? units : stockItem.purchased;
-        if (available.signum() <= 0 || divisor.signum() == 0)
-            return ZERO;
-        if (appraisal != null && !appraisal.isAfter(cutoff) && !input.text(price).isBlank())
-            return Rules.round(available.multiply(input.number(price)));
-        var unitCost = basis.divide(divisor, 2, RoundingMode.HALF_UP);
-        return Rules.round(basis.subtract(unitCost.multiply(removed.add(stockItem.sold))));
+        var unitCost = divisor.signum() == 0 ? ZERO : basis.divide(divisor, 2, RoundingMode.HALF_UP);
+        var soldCost = unitCost.multiply(stockItem.sold);
+        var releasedCost = unitCost.multiply(removed);
+        var closing = ZERO;
+        if (available.signum() > 0 && divisor.signum() != 0)
+        {
+            closing = appraisal != null && !appraisal.isAfter(cutoff) && !input.text(price).isBlank()
+                    ? Rules.round(available.multiply(input.number(price)))
+                    : Rules.round(basis.subtract(releasedCost).subtract(soldCost));
+        }
+        return new Valuation(closing, soldCost, releasedCost);
     }
 
     /** Combines the separate cash categories and noncash lines, preserving per-line change rounding. */
