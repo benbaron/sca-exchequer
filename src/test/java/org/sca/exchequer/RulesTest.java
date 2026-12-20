@@ -101,6 +101,9 @@ public class RulesTest
             var actual = Schedules.calculate(source);
             if (Boolean.getBoolean("scenario"))
             {
+                check(Validation.check(source).stream().anyMatch(finding ->
+                        finding.level() == Validation.Level.ERROR && finding.field().equals("LedgerClearingDate_95")),
+                      "Validation should identify LedgerClearingDate_95");
                 var error = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                                                                           () -> Schedules.reconcile(source));
                 check(error.getMessage().contains("LedgerClearingDate_95"), error.getMessage());

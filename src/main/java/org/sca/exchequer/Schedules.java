@@ -120,8 +120,8 @@ final class Schedules
         String now = text("CurrentTiming");
         for (int r = 0; r < fields("LedgerIssueDate").size(); r++)
         {
-            var transaction = date(fields("LedgerIssueDate").get(r));
-            var reversal = date(fields("LedgerReversalDate").get(r));
+            var transaction = checkedDate(fields("LedgerIssueDate").get(r));
+            var reversal = checkedDate(fields("LedgerReversalDate").get(r));
             int month = Rules.statementMonth(transaction, year, true);
             boolean included = month > 0 && month <= 3 * quarter;
             boolean active =
@@ -146,8 +146,8 @@ final class Schedules
                     continue;
                 if (transaction == null || now.isEmpty() ||
                     text(fields("LedgerRecognitionTiming").get(r)).isEmpty())
-                    throw new IllegalArgumentException("Missing date or timing for Ledger row " +
-                                                       ledgerRow(r));
+                    throw new IllegalArgumentException("Missing date or timing for " +
+                                                       fields(splitName + "Amount").get(r));
                 if (!included || !current)
                     continue;
                 if (inc.isEmpty() == exp.isEmpty())
@@ -593,7 +593,7 @@ final class Schedules
                 amount = amount.add(out.get(fields("Split" + part + "Signed").get(i)));
             if (amount.signum() == 0)
                 continue;
-            days.merge(date(fields("LedgerIssueDate").get(i)), amount, BigDecimal::add);
+            days.merge(checkedDate(fields("LedgerIssueDate").get(i)), amount, BigDecimal::add);
             String key = fields("LedgerFund").get(i);
             Integer fund = names.get(text(key).strip());
             if (fund == null)
