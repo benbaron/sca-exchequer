@@ -79,6 +79,7 @@ category error or a timing error.
 ### Remaining WorkbookTables calculations
 
 The [six open-item schedules](OPEN-ITEMS.md) now reconcile remaining amounts to closing balances. Detail includes the source year. Full dates and subtype totals remain open.
+[Property schedules](../README.md#property-support-schedules) trace stock and equipment back to lots, including partial retirements and year-end depreciation.
 
 The support sheet and consolidated summary refer to one another for headings
 and status. The apparent loop resolves to a balance statement warning.
@@ -88,7 +89,6 @@ depreciation amount and a calculated zero have different meanings.
 
 | Destination | Sources to trace backward | Test before releasing |
 |---|---|---|
-| Inventory and depreciation | Selected lots supply opening and closing counts, cost, accumulated depreciation, annual charge and retirements. | Compare Q3 and Q4 for the same asset, including a partial disposal. Check output suppression and the cost basis separately. |
 | Fundraising and events | Group ledger activity by classification and event plus payment channel. Emit gross, signed fees, refunds and net. The last selected event row carries the cumulative total. | Two channels for one event, a refund-only row and an empty event set. Sum the net rows once. |
 | Other income and expense schedules | Donations received, advertising, other income, bad debts, fees, insurance, other expenses and donations paid select different categories. Donations received and advertising also inspect opening items. | Match a prior outstanding receipt to later clearing. Prove the same receipt appears only once under the applicable recognition rule. |
 | Kingdom and external transfers | Separate incoming and outgoing payments, counterparties, instrument dates, merchant remittances and prior-year expense timing. These are distinct from internal fund allocations. | Use the same amount for an interfund allocation and a payment to another branch. Only the latter belongs in the branch transfer schedule. |

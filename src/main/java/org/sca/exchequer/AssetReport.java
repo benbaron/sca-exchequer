@@ -21,6 +21,127 @@ final class AssetReport
     private final Map<Integer, Stock> stock = new HashMap<>();
     private static final List<String> TYPES = List.of("Inventory", "Regalia", "FiveYear", "SevenYear");
 
+    /**
+     * Depreciation calculated once for statement, allocation and support views.
+     * @param prior fraction charged before the reporting year
+     * @param opening accumulated depreciation at the start of the year
+     * @param charge annual expense on retained property
+     * @param closing accumulated depreciation at the selected cutoff
+     */
+    private record Depreciation(BigDecimal prior, BigDecimal opening, BigDecimal charge, BigDecimal closing)
+    {
+    }
+
+    /**
+     * Builds compact support rows from the same eligible lots as the balance statement.
+     * @param source named property and ledger inputs
+     * @return tab-separated schedules and their numeric workbook bindings
+     */
+    static Registers.Result property(Function<String, String> source)
+    {
+        var report = new AssetReport(source, false);
+        report.ledger(true);
+        var property = report.new Property();
+        report.inventory(false, null, property);
+        return property.result();
+    }
+
+    /** Keeps independent output positions for stock and depreciable property. */
+    private final class Property
+    {
+        private final Map<String, BigDecimal> amounts = new LinkedHashMap<>();
+        private final List<String> stockRows = new ArrayList<>();
+        private final List<String> equipmentRows = new ArrayList<>();
+
+        /**
+         * Records a visible value and accumulates its column where the form has a total.
+         * @param field symbolic schedule column
+         * @param row compact zero-based output position
+         * @param value amount or quantity
+         * @return the same value for rendering
+         */
+        private BigDecimal put(String field, int row, BigDecimal value)
+        {
+            amounts.put(fields(field).get(row), value);
+            if (!field.equals("EquipmentLife") && !field.equals("EquipmentUnits"))
+                amounts.merge(field + "Total", value, BigDecimal::add);
+            return value;
+        }
+
+        /**
+         * Separates depreciation on released units from the annual charge on retained cost.
+         * @param i source lot index
+         * @param type normalized property class
+         * @param acquired acquisition date
+         * @param value movements and basis through the cutoff
+         * @param amountsByPeriod shared depreciation calculation
+         */
+        private void add(int i, String type, LocalDate acquired, Valuation value, Depreciation amountsByPeriod)
+        {
+            boolean annual = input.quarter == 4;
+            String description = input.text(fields("ItemDescription").get(i));
+            var opening = input.number(fields("ItemOpeningCost").get(i));
+            var units = input.number(fields("ItemOpeningUnits").get(i));
+            int life = switch (type)
+            {
+                case "FiveYear" -> 5;
+                case "SevenYear" -> 7;
+                default -> 0;
+            };
+            if (life == 0)
+            {
+                int row = stockRows.size();
+                stockRows.add(Registers.row("Stock", i + 1, type, description, acquired,
+                        put("StockOpeningUnits", row, units), put("StockOpeningCost", row, opening),
+                        annual ? put("StockClosingUnits", row, value.remaining()) : null,
+                        annual ? put("StockClosingCost", row, value.closing()) : null,
+                        null, null, null, null, null, value.released(), value.removed()));
+                return;
+            }
+            int row = equipmentRows.size();
+            equipmentRows.add(Registers.row("Equipment", i + 1, type, description, acquired,
+                    units, put("EquipmentOpeningCost", row, opening),
+                    put("EquipmentUnits", row, value.remaining()), put("EquipmentClosingCost", row, value.closing()),
+                    put("EquipmentLife", row, BigDecimal.valueOf(life)),
+                    put("EquipmentPriorDepreciation", row, amountsByPeriod.opening()),
+                    annual ? put("EquipmentCharge", row, amountsByPeriod.charge()) : null,
+                    put("EquipmentRetiredDepreciation", row, value.removed().multiply(amountsByPeriod.prior())),
+                    annual ? put("EquipmentClosingDepreciation", row, amountsByPeriod.closing()) : null,
+                    value.released(), value.removed()));
+        }
+
+        /**
+         * Leaves suppressed annual totals blank during interim quarters.
+         * @return grouped rows with totals and source warnings
+         */
+        private Registers.Result result()
+        {
+            for (String field : List.of("StockOpeningUnits", "StockOpeningCost", "EquipmentOpeningCost",
+                    "EquipmentClosingCost", "EquipmentPriorDepreciation", "EquipmentRetiredDepreciation"))
+                amounts.putIfAbsent(field + "Total", ZERO);
+            if (input.quarter == 4)
+                for (String field : List.of("StockClosingUnits", "StockClosingCost", "EquipmentCharge",
+                        "EquipmentClosingDepreciation"))
+                    amounts.putIfAbsent(field + "Total", ZERO);
+            var lines = new ArrayList<String>();
+            lines.add(Registers.row("Schedule", "Item", "Class", "Description", "Acquired", "OpeningUnits",
+                    "OpeningCost", "ClosingUnits", "ClosingCost", "Life", "PriorDepreciation", "Charge",
+                    "RetiredDepreciation", "ClosingDepreciation", "ReleasedUnits", "ReleasedCost"));
+            lines.addAll(stockRows);
+            lines.add(Registers.row("Stock", "Total", null, null, null, amounts.get("StockOpeningUnitsTotal"),
+                    amounts.get("StockOpeningCostTotal"), amounts.get("StockClosingUnitsTotal"),
+                    amounts.get("StockClosingCostTotal"), null, null, null, null, null, null, null));
+            lines.addAll(equipmentRows);
+            lines.add(Registers.row("Equipment", "Total", null, null, null, null,
+                    amounts.get("EquipmentOpeningCostTotal"), null, amounts.get("EquipmentClosingCostTotal"),
+                    null, amounts.get("EquipmentPriorDepreciationTotal"), amounts.get("EquipmentChargeTotal"),
+                    amounts.get("EquipmentRetiredDepreciationTotal"), amounts.get("EquipmentClosingDepreciationTotal"),
+                    null, null));
+            return new Registers.Result(List.copyOf(lines), Map.copyOf(amounts), List.copyOf(warnings));
+        }
+    }
+
+
     /** Quantities and acquisition cost accumulated for a single asset identifier. */
     private static final class Stock
     {
@@ -67,7 +188,7 @@ final class AssetReport
     {
         var report = new AssetReport(source, false);
         report.ledger(false);
-        report.inventory(false, null);
+        report.inventory(false, null, null);
         report.balance();
         return Collections.unmodifiableMap(report.out);
     }
@@ -104,7 +225,7 @@ final class AssetReport
     {
         var report = new AssetReport(source, true);
         report.ledger(false);
-        report.inventory(allocate, null);
+        report.inventory(allocate, null, null);
         report.balance();
         report.liabilities();
         return new Balance(Collections.unmodifiableMap(report.out), List.copyOf(report.warnings));
@@ -415,7 +536,7 @@ final class AssetReport
      * Replays active item movements without requiring a bank statement or expense allocations.
      * @param source named ledger and asset inputs
      * @return one line per acquired item and its valuation fields
-     * @see #inventory(boolean, List)
+     * @see #inventory(boolean, List, Property)
      */
     static Registers.Result inventoryRegister(Function<String, String> source)
     {
@@ -425,7 +546,7 @@ final class AssetReport
         lines.add(Registers.row("Item", "Description", "Class", "Acquired", "OpeningUnits", "OpeningCost",
                 "PurchasedUnits", "PurchaseCost", "UnitValue", "SoldUnits", "Proceeds", "NetCostSold",
                 "SaleGain", "ReleasedUnits", "ClosingUnits", "ClosingValue", "Guardian", "Confirmed"));
-        report.inventory(false, lines);
+        report.inventory(false, lines, null);
         report.out.keySet().removeIf(key -> !key.startsWith("Item"));
         return new Registers.Result(List.copyOf(lines), Map.copyOf(report.out), List.copyOf(report.warnings));
     }
@@ -477,8 +598,9 @@ final class AssetReport
      * Values each item and derives statement amounts from the same basis and accumulated rates.
      * @param allocate whether to include costs of sales, depreciation and released assets
      * @param lines optional inventory register destination
+     * @param property optional compact support schedules
      */
-    private void inventory(boolean allocate, List<String> lines)
+    private void inventory(boolean allocate, List<String> lines, Property property)
     {
         for (int i = 0; i < fields("ItemClass").size(); i++)
         {
@@ -504,13 +626,17 @@ final class AssetReport
             var prior = depreciation(type, age);
             if (lines != null)
                 lines.add(inventoryLine(i, item, quantities, prior));
-            var current = depreciation(type, age + (input.quarter == 4 ? 1 : 0));
+            var annual = depreciation(type, age + 1);
+            var amountsByPeriod = new Depreciation(prior, Rules.round(opening.multiply(prior).max(ZERO)),
+                    Rules.round(closing.multiply(annual.subtract(prior))),
+                    Rules.round(closing.multiply(input.quarter == 4 ? annual : prior)));
+            if (property != null)
+                property.add(i, type, acquired, quantities, amountsByPeriod);
             if (allocate)
             {
                 var unexpired = BigDecimal.ONE.subtract(prior);
                 out.put(fields("Asset" + type + "Sold").get(i), quantities.sold().multiply(unexpired));
-                var annualRate = depreciation(type, age + 1).subtract(prior);
-                var charge = Rules.round(closing.multiply(annualRate));
+                var charge = amountsByPeriod.charge();
                 var disposal = quantities.removed().multiply(unexpired);
                 if (charge.signum() != 0 || disposal.signum() != 0)
                 {
@@ -525,8 +651,8 @@ final class AssetReport
             }
             out.put(fields("AssetOpening" + type).get(i), age > 0 ? basis : ZERO);
             out.put(fields("AssetClosing" + type).get(i), closing);
-            out.put(fields("AssetOpeningDepreciation").get(i), Rules.round(opening.multiply(prior).max(ZERO)));
-            out.put(fields("AssetClosingDepreciation").get(i), Rules.round(closing.multiply(current)));
+            out.put(fields("AssetOpeningDepreciation").get(i), amountsByPeriod.opening());
+            out.put(fields("AssetClosingDepreciation").get(i), amountsByPeriod.closing());
         }
         for (String period : List.of("Opening", "Closing"))
             for (String type : List.of("Inventory", "Regalia", "FiveYear", "SevenYear", "Depreciation"))
