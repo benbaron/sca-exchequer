@@ -61,3 +61,25 @@ Trace Accounts!H144 (March) back to H143 minus H145.
 
 Java uses full date cutoffs for opening items. The template compares month numbers
 alone, which can treat a next-year clearance as occurring this year.
+
+## Cash categories
+
+Start at BalanceStmt!J11 (change in non-interest bearing bank accounts)
+or J16 (change in cash earning interest). Each subtracts opening H from
+closing I and rounds the difference to cents. Keep full precision until then.
+
+| Statement row | Opening | Closing | Match in W9:W18 |
+| --- | --- | --- | --- |
+| 11 | P10 | Q10 | Summary!AH17 (No) |
+| 16 | P11 | Q11 | Summary!AH16 (Yes) |
+
+The SUMIF formulas group U9:U18 and V9:V18 by the Accounts column B flag
+on rows 14, 29, …, 149. For example, U9 reads Summary!G19, which reads
+Accounts!C16 (opening statement). C17 is the opening book balance used for
+reconciliation. U18 reads Summary!G28 directly. V18 uses the X145 literal.
+P12 and Q12 sum the two groups and should equal U19 and V19 respectively.
+
+Supplying classification inputs enables this calculation. Java rejects
+ambiguous labels and unmapped nonzero balances so they cannot silently
+drop out of both groups. The example starts at 100 with book balance 90,
+closes at 65 and reports a change of −35 in J11.
