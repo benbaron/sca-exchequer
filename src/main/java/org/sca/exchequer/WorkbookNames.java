@@ -206,6 +206,7 @@ public final class WorkbookNames
         ledger();
         accounts();
         inventory();
+        holdings();
         assetSources();
         liabilitySources();
     }
@@ -466,6 +467,24 @@ public final class WorkbookNames
         rows("Summary!AI", 5, "AssetLabel", "Inventory FiveYear SevenYear Regalia");
         for (String pair : List.of("B Acquired", "D OpeningUnits", "E OpeningCost", "I Class",
                                    "R Released", "T ReleasedUnits", "AE AppraisalDate", "AF AppraisedUnitValue"))
+        {
+            String[] parts = pair.split(" ");
+            series("Item" + parts[1], "Assets&Inventory!" + parts[0], 11, 519);
+        }
+    }
+
+    /** Maps custody inputs separately from the assets carried on the balance sheet. */
+    private static void holdings()
+    {
+        String[] supplies = ("Acquired Description Count Value UnitValue Guardian Email Phone "
+                + "CustodyDate Confirmed Returned Notes RemovalApprover RemovalReason Removed AdditionalNotes")
+                .split(" ");
+        for (int i = 0; i < supplies.length; i++)
+            series("Supply" + supplies[i], "Supplies!" + (char) ('B' + i), 10, 2009);
+        for (String pair : List.of("C Description", "F PurchasedUnits", "G PurchaseCost", "H UnitValue",
+                "K Guardian", "L Email", "M Phone", "N CustodyDate", "O Confirmed", "P Notes",
+                "Q RemovalApprover", "S RemovalReason", "X SoldUnits", "Y Proceeds", "Z CostSold",
+                "AB NetCostSold", "AC SaleGain", "AH ClosingUnits", "AI ClosingValue"))
         {
             String[] parts = pair.split(" ");
             series("Item" + parts[1], "Assets&Inventory!" + parts[0], 11, 519);

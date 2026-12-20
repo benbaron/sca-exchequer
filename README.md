@@ -207,3 +207,13 @@ java -jar target/sca-exchequer-0.7.0.jar transactions examples/registers.txt
 java -jar target/sca-exchequer-0.7.0.jar payments examples/registers.txt
 java -jar target/sca-exchequer-0.7.0.jar outstanding examples/registers.txt
 ```
+
+## Supplies and inventory
+
+The [holdings guide](docs/HOLDINGS.md) traces custody estimates and financial
+inventory separately. Both commands print tab-separated records.
+
+```sh
+java -jar target/sca-exchequer-0.7.0.jar supplies examples/holdings.txt
+java -jar target/sca-exchequer-0.7.0.jar inventory examples/holdings.txt
+```

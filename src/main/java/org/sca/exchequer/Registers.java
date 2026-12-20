@@ -38,7 +38,7 @@ final class Registers
      * @param values ordered columns
      * @return printable tab-separated row
      */
-    private static String row(Object... values)
+    static String row(Object... values)
     {
         var columns = new StringJoiner("\t");
         for (var value : values)
@@ -355,4 +355,61 @@ final class Registers
         }
         return new Result(List.copyOf(lines), Map.copyOf(amounts), List.copyOf(warnings));
     }
+
+    /**
+     * Prints the nonfinancial custody list. A blank count or value leaves unit
+     * value blank, while an explicit zero count produces a numeric zero.
+     * @return entered supply records and calculated unit values
+     */
+    Result supplies()
+    {
+        var lines = new ArrayList<String>();
+        var amounts = new LinkedHashMap<String, BigDecimal>();
+        var columns = List.of("Acquired", "Description", "Count", "Value", "UnitValue",
+                "Guardian", "Email", "Phone", "CustodyDate", "Confirmed", "Returned",
+                "Notes", "RemovalApprover", "RemovalReason", "Removed", "AdditionalNotes");
+        lines.add("Item\t" + String.join("\t", columns));
+        for (int i = 0; i < fields("SupplyCount").size(); i++)
+        {
+            var values = new ArrayList<Object>();
+            values.add(i + 1);
+            boolean entered = false;
+            for (String column : columns)
+            {
+                String key = fields("Supply" + column).get(i);
+                if (column.equals("UnitValue"))
+                {
+                    var price = unitValue(i);
+                    if (price != null)
+                        amounts.put(key, price);
+                    values.add(price);
+                }
+                else
+                {
+                    String value = source.text(key);
+                    entered |= !value.isBlank();
+                    values.add(value);
+                }
+            }
+            if (entered)
+                lines.add(row(values.toArray()));
+        }
+        return new Result(List.copyOf(lines), Map.copyOf(amounts), List.of());
+    }
+
+    /**
+     * Divides approximate lot value by the recorded count before any removal.
+     * @param i zero-based supply position
+     * @return rounded unit value or null when an operand is absent
+     */
+    private BigDecimal unitValue(int i)
+    {
+        String count = fields("SupplyCount").get(i);
+        String value = fields("SupplyValue").get(i);
+        if (source.text(count).isBlank() || source.text(value).isBlank())
+            return null;
+        var units = source.number(count);
+        return units.signum() == 0 ? ZERO : source.number(value).divide(units, 2, java.math.RoundingMode.HALF_UP);
+    }
+
 }
