@@ -1,6 +1,8 @@
 # SCA Exchequer • Java 21
 
-Independent reference model for the 2026-03 workbook. See docs/HANDOFF.md for Jakarta discovery. This tool has no ledger or database connection.
+Independent reference model for the 2026-03 workbook. This tool has no database connection.
+
+Start with the [20-sheet audit](docs/COVERAGE.md) and the [Jakarta comparison plan](docs/JAKARTA-COMPARISON.md).
 
 ## Use accounting names
 
