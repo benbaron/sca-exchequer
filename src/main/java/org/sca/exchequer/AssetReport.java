@@ -27,6 +27,7 @@ final class AssetReport
         BigDecimal purchased = ZERO;
         BigDecimal cost = ZERO;
         BigDecimal sold = ZERO;
+        BigDecimal proceeds = ZERO;
     }
 
     /**
@@ -65,8 +66,8 @@ final class AssetReport
     static Map<String, BigDecimal> calculate(Function<String, String> source)
     {
         var report = new AssetReport(source, false);
-        report.ledger();
-        report.inventory(false);
+        report.ledger(false);
+        report.inventory(false, null);
         report.balance();
         return Collections.unmodifiableMap(report.out);
     }
@@ -102,8 +103,8 @@ final class AssetReport
     static Balance netWorth(Function<String, String> source, boolean allocate)
     {
         var report = new AssetReport(source, true);
-        report.ledger();
-        report.inventory(allocate);
+        report.ledger(false);
+        report.inventory(allocate, null);
         report.balance();
         report.liabilities();
         return new Balance(Collections.unmodifiableMap(report.out), List.copyOf(report.warnings));
@@ -203,8 +204,9 @@ final class AssetReport
     /**
      * Collects bad-debt matches before processing reversals so row order cannot affect the result.
      * Asset timing follows LedgerInPeriod. Inventory movements also require LedgerActive.
+     * @param inventoryOnly skip account timing and collect only physical movements
      */
-    private void ledger()
+    private void ledger(boolean inventoryOnly)
     {
         var rows = new LinkedHashMap<Integer, List<Split>>();
         var offsets = new HashSet<String>();
@@ -219,12 +221,19 @@ final class AssetReport
                 throw new IllegalArgumentException("Missing " + key);
             if (date.getYear() != input.year || date.isAfter(cutoff))
                 continue;
+            var reversal = input.checkedDate(fields("LedgerReversalDate").get(i));
+            if (reversal == null || reversal.getYear() != input.year || reversal.isAfter(cutoff))
+                entries.forEach(this::movement);
+            if (inventoryOnly)
+                continue;
             rows.put(i, entries);
             var debt = entries.stream().filter(s -> is(s.expense(), "ExpenseLabelBadDebt"))
                     .map(Split::value).reduce(ZERO, BigDecimal::add);
             if (debt.signum() != 0)
                 offsets.add(matchKey(i, entries.stream().map(Split::value).reduce(ZERO, BigDecimal::add)));
         }
+        if (inventoryOnly)
+            return;
         for (var row : rows.entrySet())
             post(row.getKey(), row.getValue(), offsets);
         rollForward("Receivables", "Receivable");
@@ -312,8 +321,6 @@ final class AssetReport
                 else if (is(recognition, "FutureTiming"))
                     prepaid = prepaid.subtract(s.value());
             }
-            if (reversal == null || reversal.getYear() != input.year || reversal.isAfter(cutoff))
-                movement(s);
         }
         if (includeLiabilities)
         {
@@ -361,7 +368,10 @@ final class AssetReport
             item.cost = item.cost.subtract(split.value());
         }
         else
+        {
             item.sold = item.sold.add(split.quantity());
+            item.proceeds = item.proceeds.add(split.value());
+        }
     }
 
     /**
@@ -383,10 +393,73 @@ final class AssetReport
     }
 
     /**
+     * Replays active item movements without requiring a bank statement or expense allocations.
+     * @param source named ledger and asset inputs
+     * @return one line per acquired item and its valuation fields
+     * @see #inventory(boolean, List)
+     */
+    static Registers.Result inventoryRegister(Function<String, String> source)
+    {
+        var report = new AssetReport(source, false);
+        report.ledger(true);
+        var lines = new ArrayList<String>();
+        lines.add(Registers.row("Item", "Description", "Class", "Acquired", "OpeningUnits", "OpeningCost",
+                "PurchasedUnits", "PurchaseCost", "UnitValue", "SoldUnits", "Proceeds", "NetCostSold",
+                "SaleGain", "ReleasedUnits", "ClosingUnits", "ClosingValue", "Guardian", "Confirmed"));
+        report.inventory(false, lines);
+        report.out.keySet().removeIf(key -> !key.startsWith("Item"));
+        return new Registers.Result(List.copyOf(lines), Map.copyOf(report.out), List.copyOf(report.warnings));
+    }
+
+    /**
+     * Presents physical quantities beside the same valuation used by the balance sheet.
+     * The displayed unit price prefers an opening lot. Sales use the acquisition basis
+     * selected by the valuation calculation, reduced by prior depreciation.
+     * @param i zero-based asset index
+     * @param item current ledger movements
+     * @param value valuation at the cutoff
+     * @param prior accumulated depreciation fraction before this year
+     * @return printable inventory line
+     */
+    private String inventoryLine(int i, Stock item, Valuation value, BigDecimal prior)
+    {
+        var units = input.number(fields("ItemOpeningUnits").get(i));
+        var opening = input.number(fields("ItemOpeningCost").get(i));
+        boolean useOpening = !input.text(fields("ItemOpeningUnits").get(i)).isBlank() && opening.signum() != 0;
+        var count = useOpening ? units : item.purchased;
+        var cost = useOpening ? opening : item.cost;
+        BigDecimal price = null;
+        if (cost.signum() != 0 && count.signum() != 0)
+        {
+            price = cost.divide(count, 2, RoundingMode.HALF_UP);
+            out.put(fields("ItemUnitValue").get(i), price);
+        }
+        else if (cost.signum() != 0)
+            warnings.add("Cannot calculate " + fields("ItemUnitValue").get(i) + " with zero units");
+        var netCost = value.sold().multiply(BigDecimal.ONE.subtract(prior));
+        var gain = item.proceeds.subtract(netCost);
+        out.put(fields("ItemPurchasedUnits").get(i), item.purchased);
+        out.put(fields("ItemPurchaseCost").get(i), item.cost);
+        out.put(fields("ItemSoldUnits").get(i), item.sold);
+        out.put(fields("ItemProceeds").get(i), item.proceeds);
+        out.put(fields("ItemCostSold").get(i), value.sold());
+        out.put(fields("ItemNetCostSold").get(i), netCost);
+        out.put(fields("ItemSaleGain").get(i), gain);
+        out.put(fields("ItemClosingUnits").get(i), value.remaining());
+        out.put(fields("ItemClosingValue").get(i), value.closing());
+        return Registers.row(i + 1, input.text(fields("ItemDescription").get(i)),
+                input.text(fields("ItemClass").get(i)), input.checkedDate(fields("ItemAcquired").get(i)),
+                units, opening, item.purchased, item.cost, price, item.sold, item.proceeds, netCost, gain,
+                value.released(), value.remaining(), value.closing(), input.text(fields("ItemGuardian").get(i)),
+                input.text(fields("ItemConfirmed").get(i)));
+    }
+
+    /**
      * Values each item and derives statement amounts from the same basis and accumulated rates.
      * @param allocate whether to include costs of sales, depreciation and released assets
+     * @param lines optional inventory register destination
      */
-    private void inventory(boolean allocate)
+    private void inventory(boolean allocate, List<String> lines)
     {
         for (int i = 0; i < fields("ItemClass").size(); i++)
         {
@@ -410,6 +483,8 @@ final class AssetReport
             var quantities = valuation(i, item, units, basis);
             var closing = quantities.closing();
             var prior = depreciation(type, age);
+            if (lines != null)
+                lines.add(inventoryLine(i, item, quantities, prior));
             var current = depreciation(type, age + (input.quarter == 4 ? 1 : 0));
             if (allocate)
             {
@@ -455,8 +530,11 @@ final class AssetReport
      * @param closing cost of units still held
      * @param sold basis removed by sales
      * @param removed basis removed without sales proceeds
+     * @param released units removed without sale by the cutoff
+     * @param remaining nonnegative closing quantity
      */
-    private record Valuation(BigDecimal closing, BigDecimal sold, BigDecimal removed)
+    private record Valuation(BigDecimal closing, BigDecimal sold, BigDecimal removed,
+                             BigDecimal released, BigDecimal remaining)
     {
     }
 
@@ -488,7 +566,7 @@ final class AssetReport
                     ? Rules.round(available.multiply(input.number(price)))
                     : Rules.round(basis.subtract(releasedCost).subtract(soldCost));
         }
-        return new Valuation(closing, soldCost, releasedCost);
+        return new Valuation(closing, soldCost, releasedCost, removed, available.max(ZERO));
     }
 
     /** Combines the separate cash categories and noncash lines, preserving per-line change rounding. */

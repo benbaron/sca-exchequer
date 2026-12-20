@@ -85,6 +85,8 @@ public class RulesTest
                                                                            : cell.getRawValue();
             };
             var registers = new Registers(new Schedules(source));
+            AssetReport.inventoryRegister(source).amounts().forEach((field, amount) ->
+                    check(amount.compareTo(read.apply(field)) == 0, field));
             registers.transactions().amounts().forEach((field, amount) ->
                     check(amount.compareTo(read.apply(field)) == 0, field));
             var balances = AssetReport.netWorth(source).amounts();
