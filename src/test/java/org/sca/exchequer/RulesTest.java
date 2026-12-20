@@ -106,6 +106,13 @@ public class RulesTest
                 for (String field : java.util.List.of("GrossIncome", "TotalExpenses", "NetIncome",
                                                       "ChangeNetWorth", "ReconciliationDifference"))
                     check(integrated.amounts().get(field).compareTo(simulated.get(field)) == 0, field);
+                for (String field : java.util.List.of("OpeningFundTotal", "ClosingFundTotal", "FundTotalChange",
+                                                      "OpeningFundBasis", "FundTransferDifference"))
+                    check(integrated.amounts().get(field).compareTo(Rules.round(read.apply(field))) == 0, field);
+                // The simulated outstanding payment also changes cash available to named funds.
+                check(integrated.amounts().get("ClosingFundBasis").compareTo(
+                        Rules.round(read.apply("ClosingFundBasis").add(read.apply("LedgerNetAmount_95")))) == 0,
+                      "ClosingFundBasis");
                 check(simulated.get("RegisterSourceRow_3").intValueExact() == 103, "third outstanding item");
                 check(simulated.get("ReconciliationDifference").signum() == 0, "reconciliation");
                 check(simulated.get("NetIncome").compareTo(actual.get("NetIncome")) == 0, "income");

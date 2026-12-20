@@ -114,4 +114,68 @@ class ReportTest
         inputs.remove("ExpenseLabelBadDebt");
         assertThrows(IllegalArgumentException.class, () -> Schedules.report(inputs::getProperty));
     }
+
+    /**
+     * Loads a matched pair spanning both groups of named funds.
+     * @throws IOException if the fund example cannot be read
+     */
+    private void loadFunds() throws IOException
+    {
+        try (var reader = Files.newBufferedReader(Path.of("examples/funds.txt")))
+        {
+            inputs.load(reader);
+        }
+    }
+
+    /**
+     * Checks that inventory and internal transfers do not inflate available funds.
+     * @throws IOException if the example cannot be read
+     */
+    @Test void fundBalances() throws IOException
+    {
+        loadFunds();
+        var report = verify(Map.of("FundTransfersOut_1", "-10", "FundTransfersIn_16", "10",
+                "FundTransferDifference", "0", "OpeningFundDifference", "0", "ClosingFundDifference", "0",
+                "FundTotalChange", "-27", "NetIncome", "-29", "FundChange_1", "-37"));
+        assertTrue(report.warnings().isEmpty());
+    }
+
+    /**
+     * Keeps daily differences visible even when the period balances.
+     * @throws IOException if the example cannot be read
+     */
+    @Test void differentTransferDates() throws IOException
+    {
+        loadFunds();
+        inputs.setProperty("LedgerIssueDate_6", "2026-03-18");
+        var report = verify(Map.of("FundTransferDifference", "0"));
+        assertTrue(report.warnings().contains("FundTransferDifference on 2026-03-17 is -10"));
+        assertTrue(report.warnings().contains("FundTransferDifference on 2026-03-18 is 10"));
+    }
+
+    /**
+     * Identifies missing allocations separately from a declaration error.
+     * @throws IOException if the example cannot be read
+     */
+    @Test void unresolvedFund() throws IOException
+    {
+        loadFunds();
+        inputs.setProperty("LedgerFund_6", "Unknown");
+        inputs.setProperty("FundClosing_16", "9.99");
+        var report = verify(Map.of("ClosingFundDifference", "-0.01", "FundTransfersIn", "10"));
+        assertTrue(report.warnings().contains("Missing or unknown LedgerFund_6"));
+        assertTrue(report.warnings().contains("ClosingFundDifference -0.01"));
+    }
+
+    /**
+     * Prevents double counting when names differ only in capitalization.
+     * @throws IOException if the example cannot be read
+     */
+    @Test void ambiguousFund() throws IOException
+    {
+        loadFunds();
+        inputs.setProperty("FundName_16", "GENERAL");
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> Schedules.report(inputs::getProperty))
+                .getMessage().contains("FundName_16"));
+    }
 }

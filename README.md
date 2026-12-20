@@ -185,3 +185,9 @@ and closes at 163. Check standard error for linked tax split warnings.
 Run `java -jar target/sca-exchequer-0.7.0.jar report examples/report.txt`.
 The [calculation trace](docs/INCOME-RECONCILIATION.md) follows the difference
 back to the bank statements, ledger splits and inventory records.
+
+## Named funds and transfers
+
+Run `java -jar target/sca-exchequer-0.7.0.jar report examples/funds.txt`.
+The [fund calculation trace](docs/FUNDS.md) explains how declared balances
+relate to cash and how the report checks each transfer date.
