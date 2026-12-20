@@ -174,7 +174,7 @@ class BankReportTest
         assertEquals(0, cells.get("BankClosing_9").compareTo(new BigDecimal("11")));
     }
 
-    /** Checks the fourth slot's adjusted X55 link while retaining the original statement amount. */
+    /** Checks the adjusted Bank4ReportedBalance link while retaining the original statement amount. */
     @Test void fourthBankShowsTemplateAdjustmentWithoutChangingStatement()
     {
         p.setProperty("AccountName_4", p.remove("AccountName_1").toString());
@@ -191,7 +191,7 @@ class BankReportTest
     }
 
     /**
-     * Verifies that monthly undeposited activity does not overwrite the independent X145
+     * Verifies that monthly undeposited activity does not overwrite the independent UndepositedReportedBalance
      * literal.
      */
     @Test void undepositedActivityStaysSeparateFromReportedBalance()

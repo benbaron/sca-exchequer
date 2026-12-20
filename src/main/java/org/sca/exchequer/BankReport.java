@@ -326,8 +326,8 @@ final class BankReport
     /**
      * Derives the tenth account's monthly activity without an independent statement.
      * <p>A clearance removes an opening item from the remaining amount. A reversal also
-     * removes it from the book. Row 144 is the difference between those amounts, while the
-     * balance statement reads the separate literal X145.
+     * removes it from the book. The monthly Undeposited statement is the difference.
+     * The balance statement reads the separate {@code UndepositedReportedBalance}.
      *
      * @param account tenth account slot containing undeposited items
      * @param cells destination map of calculated worksheet amounts
@@ -351,7 +351,7 @@ final class BankReport
                 if (entry.reversed() != null)
                     book = book.subtract(entry.amount());
             }
-            // Ledger UC45 and subsequent months select issued, uncleared splits.
+            // LedgerIssueDate and LedgerClearingDate determine which splits are pending.
             for (var entry : account.movements())
                 if (!entry.issued().isAfter(cutoff) &&
                     (entry.cleared() == null || entry.cleared().isAfter(cutoff)))
@@ -373,7 +373,7 @@ final class BankReport
      * Writes a bank's monthly snapshots and returns its quarter-end difference for the
      * statement total.
      * <p>The review flag survives a later balanced month. The fourth slot follows the
-     * workbook's X55 link to the adjusted balance and warns when this changes the reported
+     * Bank4ReportedBalance link to the adjusted balance and warns when this changes the reported
      * amount.
      *
      * @param bank independent bank slot with its opening and current movements

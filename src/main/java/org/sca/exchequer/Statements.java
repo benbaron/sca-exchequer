@@ -55,7 +55,7 @@ final class Statements
     /**
      * Combines signed outstanding items with non-interest-bearing balances and carries
      * interest-bearing cash separately.
-     * <p>J12 sums individually rounded changes. J15 rounds the difference of the totals, so
+     * <p>ChangeCashSubtotal sums individually rounded changes. ChangeCash rounds the difference of the totals, so
      * fractional cents can make these two values differ.
      *
      * @see BankReport#read
@@ -80,7 +80,7 @@ final class Statements
     }
 
     /**
-     * Adds asset and liability lines to the cash rows and computes changes. Row 27 retains the
+     * Adds asset and liability lines to the cash rows and computes changes. NewsletterLiability retains the
      * unrounded difference used by the template.
      */
     private void balance()
@@ -126,8 +126,8 @@ final class Statements
     }
 
     /**
-     * Writes gross receipts, associated costs and their difference into columns F, G and H of
-     * one revenue row.
+     * Writes gross receipts, associated costs and their difference to the Gross, Cost and net fields
+     * for one named revenue category.
      *
      * @param line revenue category
      * @param gross revenue before deducting associated costs
@@ -143,7 +143,7 @@ final class Statements
     /**
      * Allocates expenses across three functions and computes the remaining expense lines.
      * <p>Depreciation is enabled by the asset schedule. The merchant entity flag moves the
-     * remittance between rows 41 and 43 without changing total expense.
+     * remittance between Donations and OtherRemittances without changing total expense.
      */
     private void expenses()
     {

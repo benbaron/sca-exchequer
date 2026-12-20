@@ -49,10 +49,10 @@ record Architecture(String sheet, String column, int first, int last, String own
     }
 
     /**
-     * Finds the inclusive row span containing a Sheet!A1 address. Sheet and column comparisons
+     * Finds the inclusive row span containing a resolved workbook address. Sheet and column comparisons
      * ignore case. Malformed addresses and cells absent from the inventory are rejected.
      *
-     * @param address sheet-qualified cell address such as {@code Ledger!U103}
+     * @param address address resolved by {@code WorkbookNames.cell("ReconciliationDifference")}
      * @return inventory span containing the requested address
      * @throws IOException if the inventory cannot be read
      * @throws IllegalArgumentException if the address is malformed or absent

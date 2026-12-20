@@ -68,10 +68,10 @@ record FormulaFamily(String sheet, String column, String role, String sample, in
     }
 
     /**
-     * Looks up a Sheet!A1 address by sheet, column and row membership. Rejects invalid
+     * Looks up a resolved workbook address by sheet, column and row membership. Rejects invalid
      * addresses and cells without a cataloged formula.
      *
-     * @param address sheet-qualified cell address such as {@code Ledger!U103}
+     * @param address address resolved by {@code WorkbookNames.cell("ReconciliationDifference")}
      * @return family containing the requested formula
      * @throws IllegalArgumentException if the address is invalid or has no formula
      * @see #contains
