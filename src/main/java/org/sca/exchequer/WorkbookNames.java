@@ -201,11 +201,43 @@ public final class WorkbookNames
     {
         statements();
         settings();
+        budget();
         ledger();
         accounts();
         inventory();
         assetSources();
         liabilitySources();
+    }
+
+    /** Binds the eight entry sections and their calculated subtotals. */
+    private static void budget()
+    {
+        series("LedgerBudgetItem", "Ledger!L", FIRST_LEDGER_ROW, 608);
+        series("EventMerchant", "Summary!AR", 3, 5);
+        int[] starts = {9, 23, 41, 52, 67, 87, 94, 101};
+        int[] totals = {19, 38, 44, 64, 84, 91, 98, 104, 46, 48, 106, 108};
+        var sections = List.of("Restricted", "Event", "General", "Officer", "Administration",
+                               "Equipment", "Marketing", "Overhead", "Unrestricted", "Revenue",
+                               "Expense", "Net");
+        for (int i = 0; i < sections.size(); i++)
+        {
+            String prefix = "Budget" + sections.get(i);
+            if (i < starts.length)
+                series(prefix + "Name", "Budget!F", starts[i], totals[i] - 1);
+            for (String pair : List.of("GPlan", "IActual", "KVariance", "LRate"))
+            {
+                String column = "Budget!" + pair.charAt(0);
+                String key = prefix + pair.substring(1);
+                if (i < starts.length)
+                    series(key + "Line", column, starts[i], totals[i] - 1);
+                bind(key, column + totals[i]);
+            }
+        }
+        bind("BudgetUnassigned", "Budget!I110");
+        bind("BudgetBeforeAdjustments", "Budget!I111");
+        bind("BudgetAdjustments", "Budget!I134");
+        bind("BudgetAdjustedNet", "Budget!I136");
+        bind("BudgetDifference", "Budget!I138");
     }
 
     /** Binds balance, income and reconciliation lines and their summation ranges. */

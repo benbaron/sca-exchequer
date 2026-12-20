@@ -103,6 +103,10 @@ public class RulesTest
                         key -> key.equals("LedgerClearingDate_95") ? "" : source.apply(key));
                 var integrated = Schedules.report(
                         key -> key.equals("LedgerClearingDate_95") ? "" : source.apply(key));
+                for (String field : java.util.List.of("BudgetEventActual", "BudgetRevenueActual", "BudgetExpenseActual",
+                        "BudgetNetPlan", "BudgetNetActual", "BudgetNetVariance", "BudgetUnassigned",
+                        "BudgetBeforeAdjustments", "BudgetAdjustments", "BudgetAdjustedNet"))
+                    check(integrated.amounts().get(field).compareTo(read.apply(field)) == 0, field);
                 for (String field : java.util.List.of("GrossIncome", "TotalExpenses", "NetIncome",
                                                       "ChangeNetWorth", "ReconciliationDifference"))
                     check(integrated.amounts().get(field).compareTo(simulated.get(field)) == 0, field);
