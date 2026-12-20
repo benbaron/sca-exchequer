@@ -11,6 +11,19 @@ Classify a field by who can change its meaning and how long it must survive. A l
 * Report queries produce read-only results for a company, cutoff and consistent snapshot. Views format them as JavaFX, XLSX or PDF. Preview and export never post transactions. Any archival operation records report history separately.
 * Workbook adapters translate dates, cell coordinates, lookup labels and display conventions. Keep cell references for traceability and regression tests. The current Schedules, Statements and Rules classes are a reference for comparison during migration.
 
+## Controller behavior inside formulas
+
+Trace each conditional branch through its consumers. A single expression can select a workflow, enforce a rule and produce a message. Record those responsibilities separately. A predicate becomes controller behavior when its result directs an action, prompts for information or selects what the user sees next.
+
+| Formula or chain | Decision and routing | Rule or output |
+|---|---|---|
+| Ledger FP103 and downstream error indicators | On statement-date entry, route invalid input to a correction prompt before matching. Check whether Excel merely warns or actually blocks entry. | Date validation belongs to a shared validator. The view identifies the offending field. |
+| Accounts X10 SWITCH | Use the selected quarter to choose the relevant statement. | The query retrieves that dated balance. The adapter owns the H/K/N/Q layout. |
+| Ledger W, HW, X and AR | No user action is implied by the IF alone. | Eligibility by cutoff, recognition timing and reversal is a reusable accounting rule. |
+| BalanceStmt J37 and IncomeStmt H47 | The proposed review controller offers drill-down when a difference exists. | The model computes one variance. Both views display it. A filing block requires separate policy evidence. |
+
+For each branch inventory the trigger, predicate, true and false outcomes, downstream consumers, blank and error paths, warning versus blocking behavior, permitted state change and test. Distinguish observed spreadsheet behavior from proposed application actions. Recalculation alone must never trigger a write.
+
 ## Worksheet decisions
 
 The storage column describes the owner of a fact even if another screen edits it. A dash means the form needs no additional business record. Actions are proposed workflows, subject to verification.
