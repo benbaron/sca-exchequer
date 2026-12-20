@@ -84,6 +84,9 @@ public class RulesTest
                 return type == org.apache.poi.ss.usermodel.CellType.STRING ? cell.getStringCellValue()
                                                                            : cell.getRawValue();
             };
+            var registers = new Registers(new Schedules(source));
+            registers.transactions().amounts().forEach((field, amount) ->
+                    check(amount.compareTo(read.apply(field)) == 0, field));
             var balances = AssetReport.netWorth(source).amounts();
             balances.forEach((field, amount) ->
             {
@@ -99,6 +102,9 @@ public class RulesTest
                 var error = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                                                                           () -> Schedules.reconcile(source));
                 check(error.getMessage().contains("LedgerClearingDate_95"), error.getMessage());
+                var payments = new Registers(new Schedules(
+                        key -> key.equals("LedgerClearingDate_95") ? "" : source.apply(key))).payments(false);
+                payments.amounts().forEach((field, amount) -> check(amount.compareTo(read.apply(field)) == 0, field));
                 var simulated = Schedules.reconcile(
                         key -> key.equals("LedgerClearingDate_95") ? "" : source.apply(key));
                 var integrated = Schedules.report(

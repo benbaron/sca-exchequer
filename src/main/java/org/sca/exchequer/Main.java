@@ -112,7 +112,8 @@ public final class Main
             System.out.println(Architecture.lookup(args[1]));
             return;
         }
-        boolean schedule = Set.of("report", "assets", "net-worth", "schedules", "reconcile").contains(command);
+        boolean register = Set.of("transactions", "payments", "outstanding").contains(command);
+        boolean schedule = register || Set.of("report", "assets", "net-worth", "schedules", "reconcile").contains(command);
         if ((schedule || command.equals("calculate") || command.equals("statements")) && args.length == 2)
         {
             var values = new Properties();
@@ -121,6 +122,15 @@ public final class Main
                 values.load(reader);
             }
             boolean named = normalize(values);
+            if (register)
+            {
+                var registers = new Registers(new Schedules(values::getProperty));
+                var result = command.equals("transactions") ? registers.transactions()
+                        : registers.payments(command.equals("outstanding"));
+                result.lines().forEach(System.out::println);
+                result.warnings().forEach(System.err::println);
+                return;
+            }
             if (schedule)
             {
                 var unused = new TreeSet<>(values.stringPropertyNames());
@@ -161,7 +171,7 @@ public final class Main
             (command.equals("lookup") ? args.length != 2 : args.length > 1))
         {
             throw new IllegalArgumentException(
-                    "Use names, ranges, range NAME, report FILE, assets FILE, net-worth FILE, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
+                    "Use names, ranges, range NAME, transactions FILE, payments FILE, outstanding FILE, report FILE, assets FILE, net-worth FILE, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
                     + "CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules "
                     + "FILE, statements FILE or calculate FILE");
         }

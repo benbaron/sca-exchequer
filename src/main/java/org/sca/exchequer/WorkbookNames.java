@@ -201,6 +201,7 @@ public final class WorkbookNames
     {
         statements();
         settings();
+        registers();
         budget();
         ledger();
         accounts();
@@ -238,6 +239,27 @@ public final class WorkbookNames
         bind("BudgetAdjustments", "Budget!I134");
         bind("BudgetAdjustedNet", "Budget!I136");
         bind("BudgetDifference", "Budget!I138");
+    }
+
+    /** Binds register filters, transaction metadata and cached totals. */
+    private static void registers()
+    {
+        series("LedgerPayee", "Ledger!H", FIRST_LEDGER_ROW, 608);
+        series("LedgerNotes", "Ledger!I", FIRST_LEDGER_ROW, 608);
+        series("CarryIssueDate", "Outstanding!D", 14, 33);
+        series("CarryPayee", "Outstanding!G", 14, 33);
+        series("CarryNotes", "Outstanding!H", 14, 33);
+        rows("TransactionsList!F", 6, "Filter", "Period Revenue Expense Budget Fund Function BalanceType Merchant");
+        rows("Summary!AE", 5, "BalanceType", "Receivable Deferred Payable Prepaid");
+        series("TransactionBalance", "TransactionsList!O", 16, 2415);
+        series("TransactionAmount", "TransactionsList!L", 16, 2415);
+        series("TransactionBank", "TransactionsList!M", 16, 2415);
+        series("TransactionBudget", "TransactionsList!N", 16, 2415);
+        bind("TransactionTotal", "TransactionsList!L8");
+        bind("TransactionBankTotal", "TransactionsList!M8");
+        bind("TransactionBudgetTotal", "TransactionsList!N8");
+        series("PaymentAmount", "AllChecksTfrs!K", 8, 606);
+        series("GroupedPayment", "AllChecksTfrs!U", 8, 606);
     }
 
     /** Binds balance, income and reconciliation lines and their summation ranges. */
