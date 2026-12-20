@@ -8,8 +8,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.sca.exchequer.ClearingReview.*;
 
+/** Checks formula family membership and historical clearing decisions. */
 class SemanticsTest {
-    /** Checks that each cataloged formula belongs to exactly one family. */
+    /**
+     * Checks that each cataloged formula belongs to exactly one family.
+     *
+     * @throws Exception if the formula catalogs cannot be processed
+     */
     @Test void everyFormulaExactlyOnce() throws Exception {
         var columns = new HashMap<String,BitSet>();
         try (var families = FormulaFamily.all()) {

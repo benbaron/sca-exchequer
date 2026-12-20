@@ -11,12 +11,19 @@ final class Statements {
     private final Map<String, BigDecimal> cells = new LinkedHashMap<>();
     private final Function<String, BigDecimal> source;
 
-    /** Creates an empty statement calculation backed by a reader for numeric schedule lines. */
+    /**
+     * Creates an empty statement calculation backed by a reader for numeric schedule lines.
+     *
+     * @param source numeric schedule reader keyed by sheet-qualified address
+     */
     private Statements(Function<String, BigDecimal> source) { this.source = source; }
 
     /**
      * Returns a previously computed amount or reads the source schedule when the address has
      * not yet been calculated.
+     *
+     * @param key sheet-qualified address of the source cell
+     * @return calculated amount or its source value
      */
     private BigDecimal value(String key) {
         return cells.containsKey(key) ? cells.get(key) : source.apply(key);
@@ -25,12 +32,19 @@ final class Statements {
     /**
      * Resolves a local income statement address through the same calculated-cell lookup as
      * other statements.
+     *
+     * @param key local IncomeStmt address such as {@code L12}
+     * @return amount at the requested income statement address
      */
     private BigDecimal income(String key) { return value(I + key); }
 
     /**
      * Calculates only the cash lines needed by the bank report from outstanding totals and
      * account classifications.
+     *
+     * @param source numeric schedule reader keyed by sheet-qualified address
+     * @return cash detail, subtotals and changes keyed by balance statement address
+     * @see #cashRows
      */
     static Map<String,BigDecimal> cash(Function<String,BigDecimal> source) {
         var statement=new Statements(source);
@@ -43,6 +57,8 @@ final class Statements {
      * interest-bearing cash separately.
      * <p>J12 sums individually rounded changes. J15 rounds the difference of the totals, so
      * fractional cents can make these two values differ.
+     *
+     * @see BankReport#read
      */
     private void cashRows() {
         for (int side = 0; side < 2; side++) {
@@ -103,6 +119,10 @@ final class Statements {
     /**
      * Writes gross receipts, associated costs and their difference into columns F, G and H of
      * one revenue row.
+     *
+     * @param row one-based worksheet row
+     * @param gross revenue before deducting associated costs
+     * @param cost amount to subtract from gross receipts
      */
     private void grossLessCost(int row, BigDecimal gross, BigDecimal cost) {
         cells.put(I+"F"+row,gross);
@@ -144,6 +164,10 @@ final class Statements {
     /**
      * Builds balance and income lines before passing the completed details to the net worth
      * and reconciliation rules.
+     *
+     * @param source numeric schedule reader keyed by sheet-qualified address
+     * @return statement lines, totals and reconciliation differences
+     * @see Rules#calculate
      */
     static Map<String,BigDecimal> calculate(Function<String,BigDecimal> source) {
         var s = new Statements(source);

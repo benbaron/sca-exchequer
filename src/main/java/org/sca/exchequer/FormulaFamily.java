@@ -5,12 +5,24 @@ import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+/**
+ * A set of related formulas in one worksheet column.
+ *
+ * @param sheet worksheet name
+ * @param column column letters
+ * @param role classification of the formula
+ * @param sample representative local address
+ * @param count number of matching cells
+ * @param rows comma-separated single rows and inclusive ranges
+ */
 record FormulaFamily(String sheet, String column, String role, String sample, int count, String rows) {
     private static final Pattern ADDRESS = Pattern.compile("([^!]+)!([A-Za-z]+)([1-9][0-9]*)");
 
     /**
      * Streams formula families after skipping the catalog header. Close the stream to release
      * the underlying reader.
+     *
+     * @return lazy family stream that the caller must close
      */
     static Stream<FormulaFamily> all() {
         var reader = new BufferedReader(new InputStreamReader(
@@ -26,6 +38,9 @@ record FormulaFamily(String sheet, String column, String role, String sample, in
     /**
      * Tests a one-based row against the family's comma-separated single rows and inclusive
      * ranges.
+     *
+     * @param row one-based worksheet row
+     * @return true if any recorded span includes the row
      */
     boolean contains(int row) {
         for (String span : rows.split(",")) {
@@ -39,6 +54,11 @@ record FormulaFamily(String sheet, String column, String role, String sample, in
     /**
      * Looks up a Sheet!A1 address by sheet, column and row membership. Rejects invalid
      * addresses and cells without a cataloged formula.
+     *
+     * @param address sheet-qualified cell address such as {@code Ledger!U103}
+     * @return family containing the requested formula
+     * @throws IllegalArgumentException if the address is invalid or has no formula
+     * @see #contains
      */
     static FormulaFamily lookup(String address) {
         var m = ADDRESS.matcher(address);

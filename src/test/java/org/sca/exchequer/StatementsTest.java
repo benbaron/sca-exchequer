@@ -5,6 +5,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+/** Checks statement classifications and monetary rounding. */
 class StatementsTest {
     /** Verifies that changing the merchant entity moves the expense without changing the total. */
     @Test void merchantRemittanceChangesClassificationOnly() {

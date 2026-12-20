@@ -7,8 +7,15 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.apache.poi.ss.util.CellReference;
 import java.nio.file.*;
 
+/** Checks reconciliation against synthetic inputs and optional workbook data. */
 public class RulesTest {
-    /** Fails the test with a cell address or rule label when a comparison fails. */
+    /**
+     * Fails the test with a cell address or rule label when a comparison fails.
+     *
+     * @param ok condition required by the test
+     * @param label diagnostic identifying the failed check
+     * @throws AssertionError if the condition is false
+     */
     static void check(boolean ok, String label) {
         if (!ok) throw new AssertionError(label);
     }
@@ -36,6 +43,8 @@ public class RulesTest {
      * <p>The optional scenario treats the malformed statement date at Ledger!E103 as blank in
      * memory. Affected cash lines are compared with the reconstructed register while
      * unaffected cells retain the workbook baseline.
+     *
+     * @throws Exception if the supplied workbook cannot be loaded or inspected
      */
     @Test void privateWorkbook() throws Exception {
         String path=System.getProperty("workbook");

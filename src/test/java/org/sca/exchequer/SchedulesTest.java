@@ -6,10 +6,15 @@ import java.util.Properties;
 import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Exercises input mapping and period selection. */
 class SchedulesTest {
     private final Properties p=new Properties();
 
-    /** Loads a clean schedule fixture to isolate changes between tests. */
+    /**
+     * Loads a clean schedule fixture to isolate changes between tests.
+     *
+     * @throws Exception if the example input cannot be loaded
+     */
     @BeforeEach void load() throws Exception {
         try (var reader=Files.newBufferedReader(Path.of("examples/schedules.txt"))) {
             p.load(reader);

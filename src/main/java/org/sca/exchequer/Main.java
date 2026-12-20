@@ -6,13 +6,17 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
+/** Command-line access to workbook catalogs and accounting calculations. */
 public final class Main {
     /**
      * Dispatches a worksheet query or reporting command and writes results to standard output.
      * <p>Bank reports send review warnings to standard error. A successful calculation can
      * still contain discrepancies.
+     *
      * @param args command name followed by its address, dates or input file, as applicable
      * @throws IOException if a requested file or catalog cannot be read
+     * @see BankReport#read
+     * @see Schedules#reconcile
      */
     public static void main(String[] args) throws IOException {
         String command = args.length == 0 ? "summary" : args[0];

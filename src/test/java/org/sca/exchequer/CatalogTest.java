@@ -4,10 +4,13 @@ import java.io.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Checks the exported formula catalog against the reference template. */
 class CatalogTest {
     /**
      * Checks the formula export format and the reference template's known broken-reference
      * count.
+     *
+     * @throws IOException if the formula catalog cannot be read
      */
     @Test void inventory() throws IOException {
         int formulas = 0, broken = 0;

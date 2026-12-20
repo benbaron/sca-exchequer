@@ -6,14 +6,23 @@ import java.util.*;
 import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Exercises register selection and signed category totals. */
 class OutstandingTest {
     final Properties p=new Properties();
 
-    /** Loads fresh reconciliation inputs for each register scenario. */
+    /**
+     * Loads fresh reconciliation inputs for each register scenario.
+     *
+     * @throws Exception if the example input cannot be loaded
+     */
     @BeforeEach void setup() throws Exception {
         try (var input=Files.newBufferedReader(Path.of("examples/reconcile.txt"))) { p.load(input); }
     }
-    /** Rebuilds the register and statements from the current properties. */
+    /**
+     * Rebuilds the register and statements from the current properties.
+     *
+     * @return recalculated register, schedules and statement amounts
+     */
     Map<String,BigDecimal> runReport() { return Schedules.reconcile(p::getProperty); }
 
     /** Checks cutoff selection and the diagnostic for a malformed statement date. */

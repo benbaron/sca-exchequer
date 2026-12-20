@@ -6,15 +6,26 @@ import java.util.*;
 import java.util.function.Function;
 import static org.sca.exchequer.BankReconciliation.*;
 
+/** Maps workbook addresses to monthly reconciliation and optional cash schedules. */
 final class BankReport {
     private final Function<String,String> source;
     private final int year, lastMonth;
     private final Map<String,Account> accounts = new LinkedHashMap<>();
+    /**
+     * Movements grouped by the original account position.
+     *
+     * @param index zero-based slot, with nine reserved for undeposited funds
+     * @param opening items carried into the year
+     * @param movements current bank movements
+     */
     private record Account(int index, List<Entry> opening, List<Entry> movements) {}
 
     /**
      * Validates the reporting year and quarter and fixes the last month required for this
      * report.
+     *
+     * @param source worksheet reader keyed by sheet-qualified address
+     * @throws IllegalArgumentException if the reporting period is invalid
      */
     private BankReport(Function<String,String> source) {
         this.source=source;
@@ -25,11 +36,21 @@ final class BankReport {
         lastMonth=quarter*3;
     }
 
-    /** Reads a worksheet address as text, treating a missing cell as an empty string. */
+    /**
+     * Reads a worksheet address as text, treating a missing cell as an empty string.
+     *
+     * @param key sheet-qualified address of the source cell
+     * @return cell text, or an empty string for an absent cell
+     */
     private String text(String key) { return Objects.requireNonNullElse(source.apply(key),""); }
     /**
      * Parses a decimal without rounding. Only optional blanks become zero, since a missing
      * bank statement must be distinguishable from a reported zero balance.
+     *
+     * @param key sheet-qualified address of the source cell
+     * @param required whether a blank amount must be rejected
+     * @return parsed amount or zero for an optional blank
+     * @throws IllegalArgumentException if a required value is missing or an amount is malformed
      */
     private BigDecimal amount(String key, boolean required) {
         var raw=text(key);
@@ -40,6 +61,10 @@ final class BankReport {
     /**
      * Reads an optional ISO date or whole Excel serial using the workbook's 1900 date system.
      * Invalid input identifies the source cell.
+     *
+     * @param key sheet-qualified address of the source cell
+     * @return calendar date, or {@code null} for a blank cell
+     * @throws IllegalArgumentException if the cell contains an invalid date
      */
     private LocalDate date(String key) {
         var raw=text(key);
@@ -53,6 +78,10 @@ final class BankReport {
     /**
      * Resolves an account reference by trimmed, case-insensitive name and rejects references
      * outside the configured account slots.
+     *
+     * @param key sheet-qualified address of the source cell
+     * @return configured account matching the referenced name
+     * @throws IllegalArgumentException if the account name is unknown
      */
     private Account account(String key) {
         var result=accounts.get(text(key).strip().toLowerCase(Locale.ROOT));
@@ -67,6 +96,8 @@ final class BankReport {
      * <p>Expense splits reduce the signed transaction total. All split values remain available
      * to the separate outstanding register, which applies its own timing and category filters.
      * An early clearance produces a warning, while an inconsistent reversal stops the report.
+     *
+     * @throws IllegalArgumentException if a movement has invalid timing, account or reversal data
      */
     private void load() {
         for (int n=0;n<10;n++) {
@@ -119,6 +150,12 @@ final class BankReport {
     }
 
     private final List<String> warnings=new ArrayList<>();
+    /**
+     * Read-only results of a bank report run.
+     *
+     * @param cells calculated amounts keyed by worksheet address
+     * @param warnings review messages in encounter order
+     */
     record Report(Map<String,BigDecimal> cells, List<String> warnings) {}
 
     /**
@@ -127,6 +164,12 @@ final class BankReport {
      * <p>The statement total includes the tenth slot's literal balance. Only the nine
      * independent statements contribute reconciliation differences. Classification settings
      * enable the additional cash schedules.
+     *
+     * @param source worksheet reader keyed by sheet-qualified address
+     * @return immutable calculated amounts and review warnings
+     * @throws IllegalArgumentException if required inputs are missing or inconsistent
+     * @see BankReconciliation#calculate
+     * @see Statements#cash
      */
     static Report read(Function<String,String> source) {
         var adapter=new BankReport(source);
@@ -164,6 +207,10 @@ final class BankReport {
      * <p>Account slot numbers preserve gaps in the form. Opening amounts come from statements,
      * not the book balances used for reconciliation. Rejecting unknown labels prevents nonzero
      * amounts from disappearing from both groups.
+     *
+     * @param cells destination map of calculated worksheet amounts
+     * @throws IllegalArgumentException if interest labels are ambiguous or a balance cannot be classified
+     * @see Schedules#banks
      */
     private void classify(Map<String,BigDecimal> cells) {
         String no=text("Summary!AH17"), yes=text("Summary!AH16");
@@ -211,6 +258,10 @@ final class BankReport {
      * <p>A clearance removes an opening item from the remaining amount. A reversal also
      * removes it from the book. Row 144 is the difference between those amounts, while the
      * balance statement reads the separate literal X145.
+     *
+     * @param account tenth account slot containing undeposited items
+     * @param cells destination map of calculated worksheet amounts
+     * @see #classify
      */
     private void writeUndeposited(Account account, Map<String,BigDecimal> cells) {
         var opening=account.opening().stream().map(Entry::amount).reduce(BigDecimal.ZERO,BigDecimal::add);
@@ -248,6 +299,11 @@ final class BankReport {
      * <p>The review flag survives a later balanced month. The fourth slot follows the
      * workbook's X55 link to the adjusted balance and warns when this changes the reported
      * amount.
+     *
+     * @param bank independent bank slot with its opening and current movements
+     * @param cells destination map of calculated worksheet amounts
+     * @return signed ledger balance less adjusted bank balance at cutoff
+     * @see BankReconciliation#calculate
      */
     private BigDecimal write(Account bank, Map<String,BigDecimal> cells) {
         int start=8+15*bank.index();

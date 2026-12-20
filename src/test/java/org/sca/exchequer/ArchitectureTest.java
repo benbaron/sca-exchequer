@@ -5,8 +5,13 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Checks the worksheet responsibility index. */
 class ArchitectureTest {
-    /** Checks sheet coverage and counts inventory cells using ordered, nonoverlapping row spans. */
+    /**
+     * Checks sheet coverage and counts inventory cells using ordered, nonoverlapping row spans.
+     *
+     * @throws IOException if the architecture catalog cannot be read
+     */
     @Test void coverage() throws IOException {
         var sheets = new HashSet<String>();
         var ends = new HashMap<String,Integer>();
@@ -36,6 +41,8 @@ class ArchitectureTest {
     /**
      * Checks that the same workbook can contain input, calculation and presentation roles and
      * rejects missing addresses.
+     *
+     * @throws IOException if the architecture catalog cannot be read
      */
     @Test void mixedResponsibilities() throws IOException {
         assertEquals("settlement",Architecture.lookup("ledger!e103").owner());

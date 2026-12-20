@@ -8,25 +8,62 @@ import static java.math.BigDecimal.ZERO;
 /** Signed amounts. An opening reversal supersedes the statement date (Outstanding U:W). */
 final class Outstanding {
     enum Kind { OUTGOING, INCOMING_INSTRUMENT, CASH }
+    /**
+     * A payment or receipt whose settlement affects the register.
+     *
+     * @param amount signed transaction amount
+     * @param hasReference whether the reference field is populated
+     * @param cleared statement date or null if pending
+     * @param reversed reversal date or null if absent
+     */
     record Item(BigDecimal amount, boolean hasReference, LocalDate cleared, LocalDate reversed) {
         /**
          * Classifies negative amounts as payments and separates positive receipts by the presence
          * of a reference.
+         *
+         * @return payment, referenced receipt or cash classification
          */
         Kind kind() {
             if (amount.signum()<0) return Kind.OUTGOING;
             return hasReference ? Kind.INCOMING_INSTRUMENT : Kind.CASH;
         }
     }
+    /**
+     * A ledger candidate for the outstanding register.
+     *
+     * @param sourceRow one-based ledger row
+     * @param issued transaction issue date
+     * @param item signed amount and settlement data
+     * @param affectsBank whether bank timing is current
+     * @param internalTransfer whether the transfer stays within the organization
+     * @param badDebt whether the bad-debt exclusion applies
+     */
     record Movement(int sourceRow, LocalDate issued, Item item, boolean affectsBank,
                     boolean internalTransfer, boolean badDebt) {}
+    /**
+     * Signed rollforward for one outstanding category.
+     *
+     * @param opening balance brought forward
+     * @param resolved signed opening items resolved by cutoff
+     * @param additions new movements still pending at cutoff
+     */
     record Totals(BigDecimal opening, BigDecimal resolved, BigDecimal additions) {
         /**
          * Returns the signed carryforward after removing resolved opening amounts and adding new
          * outstanding movements.
+         *
+         * @return signed amount still outstanding at cutoff
          */
         BigDecimal closing() { return opening.subtract(resolved).add(additions); }
     }
+    /**
+     * Outstanding register and adjustments for the income statement.
+     *
+     * @param totals rollforward by payment or receipt type
+     * @param selected eligible ledger movements in source order
+     * @param reversedPayments signed total of reversed opening payments
+     * @param reversedReceipts signed total of reversed opening receipts
+     */
     record Result(Map<Kind,Totals> totals, List<Movement> selected,
                   BigDecimal reversedPayments, BigDecimal reversedReceipts) {}
 
@@ -36,6 +73,13 @@ final class Outstanding {
      * the bank and exclude internal transfers and bad debt. A reversal with no clearance by
      * cutoff requires review because the worksheet's selection formula does not test that
      * condition.
+     *
+     * @param cutoff last calendar day included in the report
+     * @param opening signed items outstanding at the start of the year
+     * @param movements ledger candidates before cutoff and eligibility checks
+     * @return category totals, selected ledger rows and opening reversals
+     * @throws IllegalArgumentException if a selected movement is reversed but still uncleared at cutoff
+     * @see Totals#closing
      */
     static Result calculate(LocalDate cutoff, List<Item> opening, List<Movement> movements) {
         var totals = new EnumMap<Kind,Totals>(Kind.class);

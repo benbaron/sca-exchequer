@@ -6,22 +6,34 @@ import java.util.Properties;
 import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Exercises monthly bank balances, review flags and consolidated cash. */
 class BankReportTest {
     private final Properties p=new Properties();
 
-    /** Loads a fresh copy of the example bank properties before each test. */
+    /**
+     * Loads a fresh copy of the example bank properties before each test.
+     *
+     * @throws Exception if the example input cannot be loaded
+     */
     @BeforeEach void setup() throws Exception {
         try (var input=Files.newBufferedReader(Path.of("examples/bank.txt"))) {
             p.load(input);
         }
     }
 
-    /** Recalculates the bank report using the current test inputs. */
+    /**
+     * Recalculates the bank report using the current test inputs.
+     *
+     * @return bank report calculated from the current fixture
+     */
     private BankReport.Report run() { return BankReport.read(p::getProperty); }
 
     /**
      * Compares an Accounts cell numerically so trailing decimal zeros do not affect the
      * assertion.
+     *
+     * @param cell local Accounts address under test
+     * @param amount expected decimal amount as text
      */
     private void expect(String cell, String amount) {
         assertEquals(0,run().cells().get("Accounts!"+cell).compareTo(new BigDecimal(amount)),cell);
@@ -242,7 +254,11 @@ class BankReportTest {
         assertTrue(assertThrows(IllegalArgumentException.class,this::run).getMessage().contains("B149"));
     }
 
-    /** Replaces the basic bank fixture with the consolidated cash example. */
+    /**
+     * Replaces the basic bank fixture with the consolidated cash example.
+     *
+     * @throws Exception if the example input cannot be loaded
+     */
     private void cashExample() throws Exception {
         p.clear();
         try (var input=Files.newBufferedReader(Path.of("examples/cash.txt"))) {
@@ -253,6 +269,8 @@ class BankReportTest {
     /**
      * Checks the cash bridge from opening to closing and the effect of clearing on the final
      * reporting day.
+     *
+     * @throws Exception if the example input cannot be loaded
      */
     @Test void consolidatedCashIncludesOnlyPendingMovementsAtCutoff() throws Exception {
         cashExample();
@@ -269,6 +287,8 @@ class BankReportTest {
     /**
      * Verifies transfer and bad-debt exclusions and checks that incomplete classification
      * settings fail.
+     *
+     * @throws Exception if the example input cannot be loaded
      */
     @Test void excludedMovementsStayOutOfTheCashRegister() throws Exception {
         cashExample();
