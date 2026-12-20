@@ -28,3 +28,16 @@ The same current outstanding total appears on both sides. A missing uncleared pa
 * Accounts X55 points to row 56 (adjusted balance). This monthly view uses row 54 as the original statement and row 56 as the adjustment result. The legacy schedules command retains its existing template mapping.
 * The tenth block computes its own statement rather than accepting an independently supplied balance. It is outside this bank command. Use the outstanding schedule for undeposited funds.
 * The calculation uses each transaction's own dates, including the row 72 cases described in FORMULA-SEMANTICS.md. Early clearance is flagged. Java recognizes the transaction starting on its issue date. A reversal without a prior or simultaneous clearance requires review. This is a read-only calculation with no statement matching or persistence.
+
+## Balance statement bank rows
+
+Trace BalanceStmt!X19 backward through X9:X17. Each active bank contributes its
+quarter-end difference from Accounts!X12, X27, …, X132. A zero total can hide
+opposite differences. Check each Z9:Z17 flag independently. These read Accounts!X13,
+X28, …, X133 and include earlier exceptions even after the bank balances again.
+An inactive bank leaves a gap so Summary!B27 always maps to row 17.
+
+BalanceStmt!V9:V17 reads Accounts!X10, X25, …, X130. The bank command preserves
+the fourth bank's X55 link to adjusted balance and warns whenever that changes
+V12. The original statement remains available in H54, K54, N54 or Q54.
+The command omits V19 because it also requires row 18 for undeposited funds.
