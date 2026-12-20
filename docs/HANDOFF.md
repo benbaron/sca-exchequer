@@ -1,5 +1,7 @@
 # Jakarta project handoff • Exchequer revision 2026-03
 
+This is the original discovery brief. See the [coverage audit](COVERAGE.md) and [Jakarta comparison plan](JAKARTA-COMPARISON.md) for the current implementation and remaining work.
+
 ## Next assignment
 
 Read the current sca-jakarta-h2 AGENTS.md and doc/PLAN.md. Verify the current branch and accounting authorities. Begin with discovery and documentation only. Leave production code, schemas and the active project sequence intact. The source checkout previously inspected was 7a10e9e29c321e60262b051f7e9d4bde3c536a1d. Obtain the populated workbook privately for field and layout analysis.

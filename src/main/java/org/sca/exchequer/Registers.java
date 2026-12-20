@@ -317,7 +317,7 @@ final class Registers
         int group = 0;
         for (var entries : groups.values())
         {
-            int first = entries.getFirst();
+            int first = entries.get(0);
             var notes = new LinkedHashSet<String>();
             var keys = new StringJoiner(",");
             var amount = ZERO;

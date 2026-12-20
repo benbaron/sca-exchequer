@@ -93,6 +93,11 @@ public class RulesTest
                 else
                     check(value.equals(source.apply(field)), field);
             });
+            WorkbookAuditTest.consolidate(field ->
+            {
+                String raw = source.apply(field);
+                return raw == null || raw.isBlank() ? BigDecimal.ZERO : new BigDecimal(raw);
+            }).forEach((field, value) -> check(value.compareTo(read.apply(field)) == 0, field));
             var registers = new Registers(new Schedules(source));
             AssetReport.inventoryRegister(source).amounts().forEach((field, amount) ->
                     check(amount.compareTo(read.apply(field)) == 0, field));

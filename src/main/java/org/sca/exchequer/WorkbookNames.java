@@ -200,6 +200,7 @@ public final class WorkbookNames
     static
     {
         statements();
+        consolidation();
         settings();
         officers();
         registers();
@@ -307,6 +308,29 @@ public final class WorkbookNames
         rows("BalanceStmt!B", 40, "", "ExchequerCaption SeneschalCaption");
         rows("BalanceStmt!G", 40, "", "ExchequerSignature SeneschalSignature");
         rows("BalanceStmt!I", 40, "", "ExchequerSignedDate SeneschalSignedDate");
+    }
+
+    /** Binds the consolidated financial lines for the independent statement audit. */
+    private static void consolidation()
+    {
+        String column = "WorkbookSummary!C";
+        for (int n = 0; n < 2; n++)
+        {
+            String prefix = "Consolidated" + PERIODS.get(n);
+            rows(column, 7 + 18 * n, prefix, ASSETS + " TotalAssets " + DEBTS + " TotalLiabilities");
+            bind(prefix + "NetWorth", column + (23 + 18 * n));
+        }
+        rows(column, 43, "Consolidated", "ChangeNetWorth ReportedIncome Difference");
+        String revenue = REVENUES.replace("InventorySales", "InventorySalesGross InventorySalesCost")
+                .replace("Advertising", "AdvertisingGross AdvertisingCost");
+        rows(column, 47, "ConsolidatedIncome", revenue);
+        group("ConsolidatedRevenueLines", "Income", revenue);
+        bind("ConsolidatedGrossIncome", column + 62);
+        for (int n = 0; n < FUNCTIONS.size(); n++)
+            rows(column, 64 + 17 * n, "Consolidated" + FUNCTIONS.get(n) + "Expense", COSTS + " Total");
+        bind("ConsolidatedOperatingExpenses", column + 114);
+        rows(column, 116, "Consolidated", "OtherExpenses Donations TransfersOut OtherRemittances TotalExpenses");
+        bind("ConsolidatedNetIncome", column + 122);
     }
 
     /** Binds balance, income and reconciliation lines and their summation ranges. */
