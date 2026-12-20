@@ -112,9 +112,8 @@ public final class Main
             System.out.println(Architecture.lookup(args[1]));
             return;
         }
-        if ((command.equals("assets") || command.equals("reconcile") || command.equals("schedules") || command.equals("calculate") ||
-             command.equals("statements")) &&
-            args.length == 2)
+        boolean schedule = Set.of("assets", "net-worth", "schedules", "reconcile").contains(command);
+        if ((schedule || command.equals("calculate") || command.equals("statements")) && args.length == 2)
         {
             var values = new Properties();
             try (var reader = Files.newBufferedReader(Path.of(args[1])))
@@ -122,7 +121,7 @@ public final class Main
                 values.load(reader);
             }
             boolean named = normalize(values);
-            if (command.equals("assets") || command.equals("schedules") || command.equals("reconcile"))
+            if (schedule)
             {
                 var unused = new TreeSet<>(values.stringPropertyNames());
                 java.util.function.Function<String, String> source = key ->
@@ -132,6 +131,12 @@ public final class Main
                 };
                 var results = switch (command)
                 {
+                    case "net-worth" ->
+                    {
+                        var report = AssetReport.netWorth(source);
+                        report.warnings().forEach(System.err::println);
+                        yield report.amounts();
+                    }
                     case "assets" -> AssetReport.calculate(source);
                     case "reconcile" -> Schedules.reconcile(source);
                     default -> Schedules.calculate(source);
@@ -155,7 +160,7 @@ public final class Main
             (command.equals("lookup") ? args.length != 2 : args.length > 1))
         {
             throw new IllegalArgumentException(
-                    "Use names, ranges, range NAME, assets FILE, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
+                    "Use names, ranges, range NAME, assets FILE, net-worth FILE, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
                     + "CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules "
                     + "FILE, statements FILE or calculate FILE");
         }

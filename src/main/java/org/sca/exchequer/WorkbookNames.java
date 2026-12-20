@@ -205,6 +205,7 @@ public final class WorkbookNames
         accounts();
         inventory();
         assetSources();
+        liabilitySources();
     }
 
     /** Binds balance, income and reconciliation lines and their summation ranges. */
@@ -362,6 +363,19 @@ public final class WorkbookNames
                              + "EFGHIJKLMNOPQ".charAt(m),
                      start, prefix + MONTHS[m], "Book Statement Pending Adjusted Difference");
         }
+    }
+
+    /** Connects opening obligations and ledger activity to the liability schedule. */
+    private static void liabilitySources()
+    {
+        series("DeferredDetail", "LiabilityDetails!H", 12, 30);
+        series("PayableDetail", "LiabilityDetails!H", 38, 47);
+        series("OtherLiabilityDetail", "LiabilityDetails!H", 54, 62);
+        series("OtherLiabilitySettlement", "LiabilityDetails!I", 54, 62);
+        series("LedgerCardMerchant", "Ledger!O", FIRST_LEDGER_ROW, 608);
+        series("DeferredActivity", "Ledger!PL", FIRST_LEDGER_ROW, 608);
+        series("PayableActivity", "Ledger!PN", FIRST_LEDGER_ROW, 608);
+        series("OtherLiabilityActivity", "Ledger!PP", FIRST_LEDGER_ROW, 608);
     }
 
     /** Binds opening detail, timing, item quantities and per-transaction asset changes. */
