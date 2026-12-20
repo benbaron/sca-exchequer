@@ -9,6 +9,10 @@ import java.util.*;
 public final class Main {
     public static void main(String[] args) throws IOException {
         String command = args.length == 0 ? "summary" : args[0];
+        if (command.equals("role") && args.length == 2) {
+            System.out.println(Architecture.lookup(args[1]));
+            return;
+        }
         if ((command.equals("schedules") || command.equals("calculate") || command.equals("statements")) && args.length == 2) {
             var values = new Properties();
             try (var reader = Files.newBufferedReader(Path.of(args[1]))) {
@@ -35,7 +39,7 @@ public final class Main {
         }
         if (!Set.of("summary","lookup","errors").contains(command)
                 || (command.equals("lookup") ? args.length != 2 : args.length > 1)) {
-            throw new IllegalArgumentException("Use summary, lookup Sheet!A1, errors, schedules FILE, statements FILE or calculate FILE");
+            throw new IllegalArgumentException("Use summary, role Sheet!A1, lookup Sheet!A1, errors, schedules FILE, statements FILE or calculate FILE");
         }
         var counts = new LinkedHashMap<String,Integer>();
         int total = 0, errors = 0;
