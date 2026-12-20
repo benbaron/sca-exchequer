@@ -39,6 +39,7 @@ class BankReportTest {
         expect("G12","0.01");
         expect("X12","0");
         expect("X13","1");
+        assertEquals(BigDecimal.ONE,run().cells().get("BalanceStmt!Z9"));
         assertFalse(run().warnings().isEmpty());
     }
 
@@ -91,5 +92,35 @@ class BankReportTest {
         expect("Q12","0");
         p.setProperty("Ledger!J9","Unknown");
         assertThrows(IllegalArgumentException.class,this::run);
+    }
+
+    @Test void offsettingDifferencesKeepBothFlagsAndOriginalBankSlots() {
+        p.setProperty("Accounts!H9","64");
+        p.setProperty("Summary!B27","Savings");
+        for (String key : new String[]{"C136","C137","F129","G129"})
+            p.setProperty("Accounts!"+key,"10");
+        p.setProperty("Accounts!H129","11");
+        var cells=run().cells();
+        assertEquals(1,cells.get("BalanceStmt!X9").signum());
+        assertEquals(-1,cells.get("BalanceStmt!X17").signum());
+        assertEquals(0,cells.get("BalanceStmt!X19").signum());
+        assertEquals(BigDecimal.ONE,cells.get("BalanceStmt!Z9"));
+        assertEquals(BigDecimal.ONE,cells.get("BalanceStmt!Z17"));
+        assertFalse(cells.containsKey("BalanceStmt!V10"));
+        assertEquals(0,cells.get("BalanceStmt!V17").compareTo(new BigDecimal("11")));
+    }
+
+    @Test void fourthBankShowsTemplateAdjustmentWithoutChangingStatement() {
+        p.setProperty("Summary!B22",p.remove("Summary!B19").toString());
+        for (String key : new String[]{"C16","C17","F9","G9","H9"})
+            p.setProperty("Accounts!"+key.charAt(0)+(45+Integer.parseInt(key.substring(1))),
+                p.remove("Accounts!"+key).toString());
+        p.remove("Ledger!E9");
+        p.setProperty("Accounts!H54","90");
+        var report=run();
+        expect("H54","90");
+        expect("X55","65");
+        assertEquals(report.cells().get("Accounts!X55"),report.cells().get("BalanceStmt!V12"));
+        assertTrue(report.warnings().stream().anyMatch(w -> w.contains("X55")));
     }
 }

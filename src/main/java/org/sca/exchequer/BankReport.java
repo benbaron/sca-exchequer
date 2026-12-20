@@ -98,11 +98,14 @@ final class BankReport {
         var adapter=new BankReport(source);
         adapter.load();
         var cells=new LinkedHashMap<String,BigDecimal>();
-        for (var bank:adapter.accounts.values()) adapter.write(bank,cells);
+        var total=BigDecimal.ZERO;
+        for (var bank:adapter.accounts.values())
+            total=total.add(adapter.write(bank,cells));
+        cells.put("BalanceStmt!X19",total);
         return new Report(Collections.unmodifiableMap(cells),List.copyOf(adapter.warnings));
     }
 
-    private void write(Account bank, Map<String,BigDecimal> cells) {
+    private BigDecimal write(Account bank, Map<String,BigDecimal> cells) {
         int start=8+15*bank.index();
         var balances=new ArrayList<BigDecimal>();
         balances.add(amount("Accounts!C"+(start+8),true));
@@ -120,9 +123,20 @@ final class BankReport {
             if (row.difference().signum()!=0) warnings.add(col+(start+4)+" difference "+row.difference());
         }
         var end=months.get(lastMonth);
+        var review=end.priorException()||end.difference().signum()!=0 ? BigDecimal.ONE : BigDecimal.ZERO;
+        // Preserve the template link to adjusted balance for the fourth bank only.
+        var reported=bank.index()==3 ? end.adjusted() : end.statement();
+        if (reported.compareTo(end.statement())!=0)
+            warnings.add("BalanceStmt!V12 uses adjusted balance via Accounts!X55. Check statement row 54.");
+        cells.put("Accounts!X"+(start+2),reported);
         cells.put("Accounts!X"+(start+4),end.difference());
-        cells.put("Accounts!X"+(start+5),end.priorException()||end.difference().signum()!=0?BigDecimal.ONE:BigDecimal.ZERO);
+        cells.put("Accounts!X"+(start+5),review);
+        int row=9+bank.index();
+        cells.put("BalanceStmt!V"+row,reported);
+        cells.put("BalanceStmt!X"+row,end.difference());
+        cells.put("BalanceStmt!Z"+row,review);
         if (bank.index()>0 && end.openingReversals().signum()!=0)
             warnings.add("Account "+(bank.index()+1)+" counts opening reversals once. Check template duplication.");
+        return end.difference();
     }
 }

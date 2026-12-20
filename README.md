@@ -88,3 +88,5 @@ Run `java -jar target/sca-exchequer-0.7.0.jar bank examples/bank.txt`. The [back
 Supply a dedicated properties file with Summary H6/H7 for year and quarter, AE25 for current bank timing, and B19:B27 for active bank names. For bank one use Accounts C16/C17 for opening statement/book and F9:Q9 for January through December, stopping at the selected quarter. Shift the rows by 15 for each later bank. Every applicable balance is required, including zeros. Use Outstanding J/K/F/L on rows 14–33 and Ledger J/D/K/E/Q on rows 9–608. Enter magnitude in AH/BH/CH/DH and set the matching AJ/BJ/CJ/DJ expense category for an outgoing split. For noncurrent timing supply the corresponding AE24 or AE26 label. Use ISO dates or whole Excel 1900 serials.
 
 For bank one read X12 for the quarter-end difference and X13 for any difference through cutoff (1 means review). Differences and date warnings go to standard error. A successful run means the calculation finished. Review the flags before closing any period.
+
+The bank command also prints BalanceStmt!V, X and Z for active banks in rows 9–17 and the net difference in X19. Check each Z flag even when X19 is zero.
