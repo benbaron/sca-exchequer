@@ -8,13 +8,13 @@ Use JDK 21 and Maven 3.9. From this folder run
 
 ```sh
 mvn package
-java -jar target/sca-exchequer-0.4.0.jar summary
-java -jar target/sca-exchequer-0.4.0.jar lookup 'Ledger!U10'
-java -jar target/sca-exchequer-0.4.0.jar role 'Ledger!FP103'
-java -jar target/sca-exchequer-0.4.0.jar errors
-java -jar target/sca-exchequer-0.4.0.jar calculate examples/synthetic.txt
-java -jar target/sca-exchequer-0.4.0.jar statements examples/statements.txt
-java -jar target/sca-exchequer-0.4.0.jar schedules examples/schedules.txt
+java -jar target/sca-exchequer-0.5.0.jar summary
+java -jar target/sca-exchequer-0.5.0.jar lookup 'Ledger!U10'
+java -jar target/sca-exchequer-0.5.0.jar role 'Ledger!FP103'
+java -jar target/sca-exchequer-0.5.0.jar errors
+java -jar target/sca-exchequer-0.5.0.jar calculate examples/synthetic.txt
+java -jar target/sca-exchequer-0.5.0.jar statements examples/statements.txt
+java -jar target/sca-exchequer-0.5.0.jar schedules examples/schedules.txt
 ```
 
 The JAR runs with Java alone. The catalog holds 736,705 expanded formula texts from 19 sheets. Notes is the twentieth sheet and contains no formulas. The errors command lists seven explicit broken references. It does not evaluate formulas or detect propagated errors.
@@ -58,3 +58,13 @@ Next dependencies include bank reconciliation from cleared movements, item-level
 See [Workbook responsibilities](docs/WORKBOOK-RESPONSIBILITIES.md) for the proposed separation of input, storage, calculations and reporting across all 20 sheets.
 
 See [Cell inventory](docs/CELL-INVENTORY.md) for the role lookup, classification method and dependency review.
+
+## Formula families and clearing review (0.5.0)
+
+See [formula semantics and Jakarta ownership](docs/FORMULA-SEMANTICS.md). The family command returns the representative formula address, role and member rows. The clearing command is a read-only decision example taking issue date, clearing date (or an empty string) and cutoff.
+
+```sh
+java -jar target/sca-exchequer-0.5.0.jar family 'Ledger!FP103'
+java -jar target/sca-exchequer-0.5.0.jar clearing 2026-09-29 2026-10-02 2026-09-30
+java -jar target/sca-exchequer-0.5.0.jar clearing 2026-09-29 2026-10-02 2026-12-31
+```

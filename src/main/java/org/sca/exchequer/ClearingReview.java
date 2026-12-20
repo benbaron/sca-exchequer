@@ -1,0 +1,44 @@
+package org.sca.exchequer;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.Objects;
+import java.util.Optional;
+
+/** Read-only decision for an ordinary bank payment. No posting or matching side effects. */
+final class ClearingReview {
+    enum Status { OUTSIDE_PERIOD, OUTSTANDING, CLEARED }
+    enum Action { CORRECT_ISSUE_DATE, CORRECT_STATEMENT_DATE, SHOW_STATUS }
+    record Decision(Action action, Optional<Status> status) {}
+
+    record Payment(LocalDate issued, Optional<LocalDate> cleared) {
+        Payment {
+            Objects.requireNonNull(issued);
+            Objects.requireNonNull(cleared);
+            if (cleared.filter(d -> d.isBefore(issued)).isPresent())
+                throw new IllegalArgumentException("Clearing precedes issue");
+        }
+
+        Status at(LocalDate cutoff) {
+            if (issued.isAfter(cutoff)) return Status.OUTSIDE_PERIOD;
+            return cleared.filter(d -> !d.isAfter(cutoff)).isPresent()
+                    ? Status.CLEARED : Status.OUTSTANDING;
+        }
+    }
+
+    static Decision review(String issued, String statement, LocalDate cutoff) {
+        LocalDate date;
+        try {
+            date = LocalDate.parse(issued);
+        } catch (DateTimeParseException e) {
+            return new Decision(Action.CORRECT_ISSUE_DATE, Optional.empty());
+        }
+        try {
+            var cleared = statement.isEmpty() ? Optional.<LocalDate>empty()
+                    : Optional.of(LocalDate.parse(statement));
+            return new Decision(Action.SHOW_STATUS, Optional.of(new Payment(date, cleared).at(cutoff)));
+        } catch (DateTimeParseException | IllegalArgumentException e) {
+            return new Decision(Action.CORRECT_STATEMENT_DATE, Optional.empty());
+        }
+    }
+}
