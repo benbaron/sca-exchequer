@@ -14,6 +14,9 @@ final class AssetReport
 {
     private final Schedules input;
     private final LocalDate cutoff;
+    private final boolean includeLiabilities;
+    private final List<String> warnings = new ArrayList<>();
+    private final Set<Integer> settlements = new HashSet<>();
     private final Map<String, BigDecimal> out = new LinkedHashMap<>();
     private final Map<Integer, Stock> stock = new HashMap<>();
     private static final List<String> TYPES = List.of("Inventory", "Regalia", "FiveYear", "SevenYear");
@@ -41,10 +44,14 @@ final class AssetReport
     /**
      * Binds the report to one inclusive quarter cutoff.
      * @param source named accounting inputs
+     * @param includeLiabilities whether to calculate obligations alongside assets
      */
-    private AssetReport(Function<String, String> source)
+    private AssetReport(Function<String, String> source, boolean includeLiabilities)
     {
         input = new Schedules(source);
+        this.includeLiabilities = includeLiabilities;
+        if (includeLiabilities)
+            loadSettlements();
         cutoff = YearMonth.of(input.year, input.quarter * 3).atEndOfMonth();
     }
 
@@ -57,11 +64,80 @@ final class AssetReport
      */
     static Map<String, BigDecimal> calculate(Function<String, String> source)
     {
-        var report = new AssetReport(source);
+        var report = new AssetReport(source, false);
         report.ledger();
         report.inventory();
         report.balance();
         return Collections.unmodifiableMap(report.out);
+    }
+
+    /**
+     * Named balances and review messages for the reporting period.
+     * @param amounts asset, liability and net worth lines
+     * @param warnings transactions requiring review before closing
+     */
+    record Balance(Map<String, BigDecimal> amounts, List<String> warnings)
+    {
+    }
+
+    /**
+     * Calculates net worth from the same period and signed splits used for the asset report.
+     * @param source named asset, liability, cash and ledger inputs
+     * @return immutable detail, totals and changes for both sides of the balance statement
+     * @throws IllegalArgumentException if the reporting inputs or settlement identifiers are invalid
+     * @see Rules#netWorth
+     */
+    static Balance netWorth(Function<String, String> source)
+    {
+        var report = new AssetReport(source, true);
+        report.ledger();
+        report.inventory();
+        report.balance();
+        report.liabilities();
+        return new Balance(Collections.unmodifiableMap(report.out), List.copyOf(report.warnings));
+    }
+
+    /**
+     * Indexes one-based transaction identifiers settling opening other liabilities.
+     * Repeated references still identify just one transaction.
+     * @throws IllegalArgumentException if an identifier is fractional or outside the ledger
+     */
+    private void loadSettlements()
+    {
+        for (String field : fields("OtherLiabilitySettlement"))
+        {
+            if (input.text(field).isBlank())
+                continue;
+            var id = input.number(field);
+            if (id.stripTrailingZeros().scale() > 0 || id.signum() <= 0 ||
+                id.compareTo(BigDecimal.valueOf(fields("LedgerIssueDate").size())) > 0)
+                throw new IllegalArgumentException("Invalid transaction identifier in " + field);
+            settlements.add(id.intValueExact());
+        }
+    }
+
+    /**
+     * Rolls opening obligations forward and adds separately supplied newsletter balances.
+     * Only ChangeNewsletterLiability retains sub-cent precision before net worth is rounded.
+     */
+    private void liabilities()
+    {
+        rollForward("DeferredRevenue", "Deferred");
+        rollForward("Payables", "Payable");
+        rollForward("OtherLiabilities", "OtherLiability");
+        for (String opening : fields("OpeningLiabilities"))
+        {
+            String line = opening.substring("Opening".length());
+            boolean newsletter = line.equals("NewsletterLiability");
+            for (String period : List.of("Opening", "Closing"))
+            {
+                String key = period + line;
+                out.put(key, newsletter ? input.number(key) : out.get("Summary" + key));
+            }
+            var delta = out.get("Closing" + line).subtract(out.get(opening));
+            out.put("Change" + line, newsletter ? delta : Rules.round(delta));
+        }
+        out.putAll(Rules.netWorth(out::get));
     }
 
     /**
@@ -165,6 +241,11 @@ final class AssetReport
         }
         boolean receipt = net.signum() > 0;
         boolean reversedReceipt = receipt && reversal != null && !offsets.contains(matchKey(index, net.negate()));
+        var deferred = ZERO;
+        var payable = ZERO;
+        var obligations = ZERO;
+        boolean linked = settlements.contains(index + 1);
+        boolean merchant = includeLiabilities && !input.text(fields("LedgerCardMerchant").get(index)).isEmpty();
         var due = ZERO;
         var prepaid = ZERO;
         var other = ZERO;
@@ -174,8 +255,36 @@ final class AssetReport
         {
             boolean advance = is(s.revenue(), "RevenueLabelAdvanceReturned") || is(s.expense(), "ExpenseLabelAdvance");
             boolean deposit = is(s.revenue(), "RevenueLabelDepositReturned") || is(s.expense(), "ExpenseLabelSecurityDeposit");
-            boolean ordinary = !advance && !deposit && !is(s.revenue(), "RevenueLabelTaxCollected")
-                    && !is(s.expense(), "ExpenseLabelTaxRemitted");
+            boolean tax = is(s.revenue(), "RevenueLabelTaxCollected") || is(s.expense(), "ExpenseLabelTaxRemitted");
+            boolean ordinary = !advance && !deposit && !tax;
+            if (includeLiabilities)
+            {
+                if (ordinary && receipt)
+                {
+                    if (is(bank, "PreviousTiming"))
+                        deferred = deferred.subtract(s.value());
+                    else if (is(recognition, "FutureTiming"))
+                        deferred = deferred.add(s.value());
+                }
+                if (ordinary && outgoing && !linked)
+                {
+                    if (is(bank, "FutureTiming") && !merchant)
+                        payable = payable.subtract(s.value());
+                    else if (is(recognition, "PreviousTiming"))
+                        payable = payable.add(s.value());
+                }
+                // The template compares each tax split with the whole transaction before
+                // adding a linked settlement. Preserve that distinction for mixed payments.
+                var taxAmount = tax ? s.value() : ZERO;
+                obligations = obligations.add(taxAmount);
+                if (linked && taxAmount.compareTo(net) != 0)
+                {
+                    obligations = obligations.add(s.value());
+                    if (tax)
+                        warnings.add(fields("OtherLiabilityActivity").get(index) +
+                                " includes a tax split twice under the template settlement rule. Review before closing.");
+                }
+            }
             if (advance)
                 other = other.subtract(s.value());
             if (deposit)
@@ -193,6 +302,12 @@ final class AssetReport
             }
             if (reversal == null || reversal.getYear() != input.year || reversal.isAfter(cutoff))
                 movement(s);
+        }
+        if (includeLiabilities)
+        {
+            out.put(fields("DeferredActivity").get(index), deferred);
+            out.put(fields("PayableActivity").get(index), payable);
+            out.put(fields("OtherLiabilityActivity").get(index), obligations);
         }
         out.put(fields("ReceivableActivity").get(index), due);
         out.put(fields("PrepaidActivity").get(index), prepaid);

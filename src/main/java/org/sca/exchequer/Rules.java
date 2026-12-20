@@ -49,6 +49,27 @@ public class Rules
         return n.setScale(2, RoundingMode.HALF_UP);
     }
     /**
+     * Totals assets and liabilities separately for each period and for the change column.
+     * The sum of rounded line changes can differ from the difference of period totals.
+     * @param get accounting reader supplying each named asset and liability line
+     * @return totals and rounded net worth for opening, closing and change
+     * @see AssetReport#netWorth
+     */
+    static Map<String, BigDecimal> netWorth(Function<String, BigDecimal> get)
+    {
+        var result = new LinkedHashMap<String, BigDecimal>();
+        for (String period : List.of("Opening", "Closing", "Change"))
+        {
+            var assets = sum(get, period + "Assets");
+            var debts = sum(get, period + "Liabilities");
+            result.put(period + "TotalAssets", assets);
+            result.put(period + "TotalLiabilities", debts);
+            result.put(period + "NetWorth", round(assets.subtract(debts)));
+        }
+        return result;
+    }
+
+    /**
      * Computes net worth, net income and the reconciliation difference from statement detail
      * lines.
      * <p>The change column is summed independently of opening and closing balances. ReconciliationDifference
@@ -61,15 +82,7 @@ public class Rules
      */
     static Map<String, BigDecimal> calculate(Function<String, BigDecimal> get)
     {
-        var result = new LinkedHashMap<String, BigDecimal>();
-        for (String period : List.of("Opening", "Closing", "Change"))
-        {
-            var assets = sum(get, period + "Assets");
-            var debts = sum(get, period + "Liabilities");
-            result.put(period + "TotalAssets", assets);
-            result.put(period + "TotalLiabilities", debts);
-            result.put(period + "NetWorth", round(assets.subtract(debts)));
-        }
+        var result = netWorth(get);
         var change = result.get("ChangeNetWorth");
         var gross = sum(get, "RevenueLines");
         var expenses = sum(get, "ExpenseLines");
