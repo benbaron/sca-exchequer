@@ -84,6 +84,15 @@ public class RulesTest
                 return type == org.apache.poi.ss.usermodel.CellType.STRING ? cell.getStringCellValue()
                                                                            : cell.getRawValue();
             };
+            var officers = Officers.read(source);
+            officers.headings().forEach((field, value) ->
+            {
+                // Excel can store a numeric identifier or date with a different decimal scale in its cache.
+                if (field.equals("CommitteeExchequerMembership") || field.equals("CommitteeExchequerExpiry"))
+                    check(new BigDecimal(value).compareTo(read.apply(field)) == 0, field);
+                else
+                    check(value.equals(source.apply(field)), field);
+            });
             var registers = new Registers(new Schedules(source));
             AssetReport.inventoryRegister(source).amounts().forEach((field, amount) ->
                     check(amount.compareTo(read.apply(field)) == 0, field));

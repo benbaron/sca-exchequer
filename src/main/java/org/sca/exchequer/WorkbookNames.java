@@ -201,6 +201,7 @@ public final class WorkbookNames
     {
         statements();
         settings();
+        officers();
         registers();
         budget();
         ledger();
@@ -262,6 +263,50 @@ public final class WorkbookNames
         bind("TransactionBudgetTotal", "TransactionsList!N8");
         series("PaymentAmount", "AllChecksTfrs!K", 8, 606);
         series("GroupedPayment", "AllChecksTfrs!U", 8, 606);
+    }
+
+    /** Maps branch identity, officer contacts, committee membership and certification. */
+    private static void officers()
+    {
+        rows("Summary!D", 6, "Branch", "Type Kingdom Location Name");
+        bind("BranchCurrency", "Summary!H8");
+        bind("ReportingEntity", "Summary!B2");
+        bind("BranchHeading", "Summary!B3");
+        bind("OfficerHeading", "Exchequers!B4");
+        bind("CommitteeHeading", "FinancialCommittee!B4");
+        bind("CommitteeSetup", "FinancialCommittee!B7");
+        bind("CommitteeExchequerName", "FinancialCommittee!C13");
+        bind("CommitteeExchequerMembership", "FinancialCommittee!D13");
+        bind("CommitteeExchequerExpiry", "FinancialCommittee!E13");
+        bind("CommitteeExchequerSocietyName", "FinancialCommittee!C14");
+        for (int n = 0; n <= 3; n++)
+        {
+            String prefix = n == 0 ? "Exchequer" : "Deputy" + n;
+            int start = 8 + 8 * n;
+            if (n > 0)
+                bind(prefix + "Title", "Exchequers!G" + (start - 1));
+            rows("Exchequers!C", start, prefix, "LegalName SocietyName");
+            rows("Exchequers!L", start, prefix, "Membership Expiry");
+            bind(prefix + "Address", "Exchequers!D" + (start + 2));
+            rows("Exchequers!K", start + 2, prefix, "City Country");
+            rows("Exchequers!C", start + 3, prefix, "Region Phone");
+            bind(prefix + "PostalCode", "Exchequers!G" + (start + 3));
+            bind(prefix + "PersonalEmail", "Exchequers!H" + (start + 4));
+            bind(prefix + "OfficeEmail", (n == 0 ? "Exchequers!F" : "Exchequers!G") + (start + 5));
+        }
+        for (int n = 0; n <= 18; n++)
+        {
+            String prefix = n == 0 ? "Seneschal" : "CommitteeMember" + n;
+            int start = n == 0 ? 11 : 13 + 2 * n;
+            if (n > 0)
+                bind(prefix + "Title", "FinancialCommittee!B" + start);
+            rows("FinancialCommittee!C", start, prefix, "LegalName SocietyName");
+            bind(prefix + "Membership", "FinancialCommittee!D" + start);
+            bind(prefix + "Expiry", "FinancialCommittee!E" + start);
+        }
+        rows("BalanceStmt!B", 40, "", "ExchequerCaption SeneschalCaption");
+        rows("BalanceStmt!G", 40, "", "ExchequerSignature SeneschalSignature");
+        rows("BalanceStmt!I", 40, "", "ExchequerSignedDate SeneschalSignedDate");
     }
 
     /** Binds balance, income and reconciliation lines and their summation ranges. */
