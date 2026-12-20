@@ -247,6 +247,7 @@ public final class WorkbookNames
     {
         series("LedgerPayee", "Ledger!H", FIRST_LEDGER_ROW, 608);
         series("LedgerNotes", "Ledger!I", FIRST_LEDGER_ROW, 608);
+        series("CarryReceivedDate", "Outstanding!C", 14, 33);
         series("CarryIssueDate", "Outstanding!D", 14, 33);
         series("CarryPayee", "Outstanding!G", 14, 33);
         series("CarryNotes", "Outstanding!H", 14, 33);

@@ -45,6 +45,43 @@ public final class Main
     }
 
     /**
+     * Prints all available findings in check order. A failed input mapping blocks
+     * calculation because aliases could otherwise overwrite financial data.
+     * @param values unmodified file properties
+     * @param output destination for findings
+     * @return zero for clean input, one for review, two for errors
+     * @see Validation#check
+     */
+    static int validate(Properties values, PrintStream output)
+    {
+        var copy = new Properties();
+        copy.putAll(values);
+        try
+        {
+            normalize(copy);
+        }
+        catch (IllegalArgumentException e)
+        {
+            output.println(Registers.row("ERROR", "Input", e.getMessage()));
+            return 2;
+        }
+        var findings = Validation.check(copy::getProperty);
+        if (findings.isEmpty())
+        {
+            output.println("No findings in the implemented checks.");
+            return 0;
+        }
+        int status = 1;
+        for (var finding : findings)
+        {
+            output.println(Registers.row(finding.level(), finding.field(), finding.message()));
+            if (finding.level() == Validation.Level.ERROR)
+                status = 2;
+        }
+        return status;
+    }
+
+    /**
      * Dispatches a worksheet query or reporting command and writes results to standard output.
      * <p>Bank reports send review warnings to standard error. A successful calculation can
      * still contain discrepancies.
@@ -113,13 +150,20 @@ public final class Main
             return;
         }
         boolean register = Set.of("transactions", "payments", "outstanding", "supplies", "inventory").contains(command);
-        boolean schedule = register || Set.of("report", "assets", "net-worth", "schedules", "reconcile").contains(command);
+        boolean schedule = register || Set.of("validate", "report", "assets", "net-worth", "schedules", "reconcile").contains(command);
         if ((schedule || command.equals("calculate") || command.equals("statements")) && args.length == 2)
         {
             var values = new Properties();
             try (var reader = Files.newBufferedReader(Path.of(args[1])))
             {
                 values.load(reader);
+            }
+            if (command.equals("validate"))
+            {
+                int status = validate(values, System.out);
+                if (status != 0)
+                    System.exit(status);
+                return;
             }
             boolean named = normalize(values);
             if (register)
@@ -176,7 +220,7 @@ public final class Main
             (command.equals("lookup") ? args.length != 2 : args.length > 1))
         {
             throw new IllegalArgumentException(
-                    "Use names, ranges, range NAME, supplies FILE, inventory FILE, transactions FILE, payments FILE, outstanding FILE, report FILE, assets FILE, net-worth FILE, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
+                    "Use names, ranges, range NAME, validate FILE, supplies FILE, inventory FILE, transactions FILE, payments FILE, outstanding FILE, report FILE, assets FILE, net-worth FILE, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
                     + "CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules "
                     + "FILE, statements FILE or calculate FILE");
         }

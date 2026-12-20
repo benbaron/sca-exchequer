@@ -217,3 +217,9 @@ inventory separately. Both commands print tab-separated records.
 java -jar target/sca-exchequer-0.7.0.jar supplies examples/holdings.txt
 java -jar target/sca-exchequer-0.7.0.jar inventory examples/holdings.txt
 ```
+
+## Validate a return
+
+Run `java -jar target/sca-exchequer-0.7.0.jar validate examples/validation.txt`
+to check a complete set of named report inputs. The [validation guide](docs/VALIDATION.md)
+describes the checks, field names, exit codes and limits.
