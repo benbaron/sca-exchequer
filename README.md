@@ -53,3 +53,5 @@ Inputs use UTF-8 Java properties and worksheet addresses. Omitted numeric amount
 * Private checks normalize empty cached split amounts and bank balances to numeric zero. The test compares calculated values with cached results, including any discrepancies already present. It does not establish accounting correctness or full workbook equivalence.
 
 Next dependencies include bank reconciliation from cleared movements, item-level valuation and depreciation, and outstanding and supplemental open items.
+
+See [Workbook responsibilities](docs/WORKBOOK-RESPONSIBILITIES.md) for the proposed separation of input, storage, calculations and reporting across all 20 sheets.
