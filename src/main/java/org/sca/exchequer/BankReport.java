@@ -43,6 +43,8 @@ final class BankReport {
         return result;
     }
 
+    private final Map<String,BigDecimal> splits=new HashMap<>();
+
     private void load() {
         for (int n=0;n<10;n++) {
             String name=text("Summary!B"+(19+n)).strip().toLowerCase(Locale.ROOT);
@@ -68,7 +70,9 @@ final class BankReport {
             for (char split : "ABCD".toCharArray()) {
                 String prefix="Ledger!"+split;
                 var value=amount(prefix+"H"+r,false);
-                net=net.add(text(prefix+"J"+r).isEmpty()?value:value.negate());
+                var signed=text(prefix+"J"+r).isEmpty()?value:value.negate();
+                splits.put(prefix+"O"+r,signed);
+                net=net.add(signed);
             }
             if (net.signum()==0) continue;
             var issued=date("Ledger!D"+r);
@@ -113,6 +117,14 @@ final class BankReport {
         cells.put("BalanceStmt!V19",closing);
         cells.put("BalanceStmt!X19",total);
         adapter.classify(cells);
+        if (List.of("Y35","AB42","AB43").stream().anyMatch(k -> !adapter.text("Summary!"+k).isEmpty())) {
+            if (!cells.containsKey("BalanceStmt!P12"))
+                throw new IllegalArgumentException("Cash totals require Summary!AH17 and Summary!AH16");
+            Schedules.outstanding(source,adapter.splits).forEach((key,value) -> {
+                if (!key.startsWith("Ledger!")) cells.put(key,value);
+            });
+            cells.putAll(Statements.cash(cells::get));
+        }
         return new Report(Collections.unmodifiableMap(cells),List.copyOf(adapter.warnings));
     }
 

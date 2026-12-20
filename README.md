@@ -102,3 +102,13 @@ Accounts!B14=No
 ```
 
 Supply the interest flag for each bank with a nonzero opening or closing statement balance, advancing 15 rows per slot. For undeposited funds use Summary!G28 for opening (defaults to zero) and Accounts!B149 for the flag. Without classification inputs, the command continues to produce the reconciliation alone.
+
+### Cash after outstanding payments and deposits
+
+Run `java -jar target/sca-exchequer-0.7.0.jar bank examples/cash.txt`.
+Alongside the interest flags, supply Summary!Y35 and AB43 for internal receipts
+and payments and AB42 for bad debt. Include Ledger!AI for incoming transfer
+classification, Ledger!F for current references and Outstanding!E for opening
+references. Supplying any of the three classification settings enables the
+[full cash calculation](docs/BANK-RECONCILIATION.md#cash-after-outstanding-items)
+and requires all three. The example reports 90 opening, 63 closing and −27 change.

@@ -64,6 +64,12 @@ public class RulesTest {
                         .compareTo(read.apply("Ledger!C103"))==0,"cash difference");
                 var bank=BankReport.read(key -> key.equals("Ledger!E103") ? "" : source.apply(key));
                 bank.cells().forEach((key,value) -> {
+                    // The simulated clearing date changes the outstanding register and cash rows.
+                    if (key.startsWith("Outstanding!") && !key.matches("Outstanding!A[R-Z]47|Outstanding!B[A-D]47")
+                            || key.matches("Summary![GH]1[3-6]|BalanceStmt![HIJ](8|9|10|12|15)")) {
+                        check(value.compareTo(simulated.get(key))==0,key);
+                        return;
+                    }
                     var expected=read.apply(key);
                     if (key.equals("Accounts!N8") || key.equals("Accounts!N10") || key.equals("Accounts!N11"))
                         expected=expected.add(read.apply("Ledger!C103"));

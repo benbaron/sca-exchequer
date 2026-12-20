@@ -200,4 +200,35 @@ class BankReportTest {
         p.setProperty("Summary!G28","1");
         assertTrue(assertThrows(IllegalArgumentException.class,this::run).getMessage().contains("B149"));
     }
+
+    private void cashExample() throws Exception {
+        p.clear();
+        try (var input=Files.newBufferedReader(Path.of("examples/cash.txt"))) {
+            p.load(input);
+        }
+    }
+
+    @Test void consolidatedCashIncludesOnlyPendingMovementsAtCutoff() throws Exception {
+        cashExample();
+        var cells=run().cells();
+        var expected=java.util.Map.of("H15","90","I8","-15","I9","8","I10","5",
+                "I11","65","I12","63","I15","63","J15","-27");
+        expected.forEach((key,value) -> assertEquals(0,
+                cells.get("BalanceStmt!"+key).compareTo(new BigDecimal(value)),key));
+        assertEquals(0,cells.get("Accounts!H8").compareTo(cells.get("BalanceStmt!I15")));
+        p.setProperty("Ledger!E10","2026-03-31");
+        assertEquals(0,run().cells().get("BalanceStmt!I8").signum());
+    }
+
+    @Test void excludedMovementsStayOutOfTheCashRegister() throws Exception {
+        cashExample();
+        p.setProperty("Ledger!AJ10","InternalOut");
+        p.setProperty("Ledger!AI11","InternalIn");
+        p.setProperty("Ledger!AJ12","BadDebt");
+        var cells=run().cells();
+        assertFalse(cells.containsKey("Outstanding!P41"));
+        assertEquals(0,cells.get("BalanceStmt!I15").compareTo(new BigDecimal("65")));
+        p.remove("Summary!AB42");
+        assertTrue(assertThrows(IllegalArgumentException.class,this::run).getMessage().contains("AB42"));
+    }
 }

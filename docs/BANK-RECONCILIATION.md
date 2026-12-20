@@ -83,3 +83,26 @@ Supplying classification inputs enables this calculation. Java rejects
 ambiguous labels and unmapped nonzero balances so they cannot silently
 drop out of both groups. The example starts at 100 with book balance 90,
 closes at 65 and reports a change of −35 in J11.
+
+## Cash after outstanding items
+
+Trace BalanceStmt!I15 to I12, the sum of I8:I11. I11 contains only non-interest
+bearing accounts. Interest-bearing funds stay in I16. The opening H column
+follows the same chain. J12 sums rounded changes while J15 rounds the difference
+between the totals, so fractions of a cent can produce different results.
+
+| Closing line | Summary | Outstanding | Source in examples/cash.txt |
+| --- | --- | --- | --- |
+| I8 | H13 | AJ53 | Signed payment −15 clearing April 1 |
+| I9 | H14 | AJ54 | Receipt 8 with a reference |
+| I10 | H15 | AJ55 | Receipt 5 without a reference |
+| I11 | Q10 on BalanceStmt | — | Non-interest bearing statement 65 |
+
+For each outstanding line, AJ equals opening AG less resolved AH plus new AI.
+Opening items come from Outstanding rows 14–33. Ledger rows 9–608 supply
+current items through the register starting at Outstanding!P41 (source row)
+and K41 (signed amount). Exclude internal transfers and bad debt from that
+register. A March 31 clearance removes the payment from March outstanding
+items, while an April 1 clearance leaves it pending. The example therefore
+closes at 65 − 15 + 8 + 5 = 63. Adding the monthly bank adjustment again
+would count pending movements twice.
