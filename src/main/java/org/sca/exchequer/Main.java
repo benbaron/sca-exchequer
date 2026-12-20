@@ -9,6 +9,19 @@ import java.util.*;
 public final class Main {
     public static void main(String[] args) throws IOException {
         String command = args.length == 0 ? "summary" : args[0];
+        if (command.equals("bank") && args.length==2) {
+            var values=new Properties();
+            try (var reader=Files.newBufferedReader(Path.of(args[1]))) { values.load(reader); }
+            var unused=new TreeSet<>(values.stringPropertyNames());
+            var report=BankReport.read(key -> {
+                unused.remove(key);
+                return values.getProperty(key);
+            });
+            if (!unused.isEmpty()) throw new IllegalArgumentException("Unexpected bank inputs: "+unused);
+            report.cells().forEach((k,v) -> System.out.println(k+"="+v.toPlainString()));
+            report.warnings().forEach(System.err::println);
+            return;
+        }
         if (command.equals("family") && args.length == 2) {
             System.out.println(FormulaFamily.lookup(args[1]));
             return;
@@ -49,7 +62,7 @@ public final class Main {
         }
         if (!Set.of("summary","lookup","errors").contains(command)
                 || (command.equals("lookup") ? args.length != 2 : args.length > 1)) {
-            throw new IllegalArgumentException("Use family Sheet!A1, clearing ISSUED CLEARED CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules FILE, statements FILE or calculate FILE");
+            throw new IllegalArgumentException("Use bank FILE, family Sheet!A1, clearing ISSUED CLEARED CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules FILE, statements FILE or calculate FILE");
         }
         var counts = new LinkedHashMap<String,Integer>();
         int total = 0, errors = 0;

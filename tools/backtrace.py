@@ -141,6 +141,9 @@ class Trace:
         anchors=[]
         if sheet=='Ledger' and 9<=r<=608 and column(c)<=column('DM'):
             anchors=[c+'6',c+'7']
+        elif sheet=="Accounts" and 5<=column(c)<=17 and 8<=r<=133 and (r-8)%15<=5:
+            base=8+15*((r-8)//15)
+            anchors=["D"+str(r),c+str(base-1)]
         elif sheet=='Outstanding':
             if 14<=r<=33 and column(c)<=13:
                 anchors=['B4',c+'12',c+'13']
