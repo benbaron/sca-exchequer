@@ -178,4 +178,74 @@ class ReportTest
         assertTrue(assertThrows(IllegalArgumentException.class, () -> Schedules.report(inputs::getProperty))
                 .getMessage().contains("FundName_16"));
     }
+
+    /**
+     * Loads an event with receipts, purchases and a separate administration plan.
+     * @throws IOException if the budget example cannot be read
+     */
+    private void loadBudget() throws IOException
+    {
+        try (var reader = Files.newBufferedReader(Path.of("examples/budget.txt")))
+        {
+            inputs.load(reader);
+        }
+    }
+
+    /**
+     * Verifies one-sided event netting and the distinct workbook variance.
+     * @throws IOException if the example cannot be read
+     */
+    @Test void budgetBridge() throws IOException
+    {
+        loadBudget();
+        var report = verify(Map.of("BudgetEventActual", "-12", "BudgetExpenseVariance", "5",
+                "BudgetNetActual", "-27", "BudgetNetPlan", "-5", "BudgetNetVariance", "-32",
+                "BudgetNetActualLessPlan", "-22", "BudgetAdjustments", "-2",
+                "BudgetAdjustedNet", "-29", "BudgetDifference", "0", "EventNet_1", "8"));
+        assertTrue(report.warnings().isEmpty(), report.warnings().toString());
+    }
+
+    /**
+     * Separates receipts from purchases when both sides name the same event.
+     * @throws IOException if the example cannot be read
+     */
+    @Test void separateEventSpending() throws IOException
+    {
+        loadBudget();
+        inputs.setProperty("BudgetOfficerName_1", "SPRING FAIR");
+        verify(Map.of("BudgetEventActual", "13", "BudgetOfficerActual", "25",
+                "BudgetOfficerRate", "0", "BudgetNetActual", "-27"));
+        inputs.setProperty("BudgetGeneralName_1", "Spring Fair");
+        assertThrows(IllegalArgumentException.class, () -> Schedules.report(inputs::getProperty));
+    }
+
+    /**
+     * Distinguishes missing classifications from unknown budget names.
+     * @throws IOException if the example cannot be read
+     */
+    @Test void budgetExceptions() throws IOException
+    {
+        loadBudget();
+        inputs.remove("LedgerBudgetItem_2");
+        inputs.setProperty("LedgerBudgetItem_3", "Unknown");
+        var report = verify(Map.of("BudgetUnassigned", "-15", "BudgetDifference", "-8"));
+        assertTrue(report.warnings().contains("Unknown LedgerBudgetItem_3"));
+    }
+
+    /**
+     * Traces merchant fees and refunds separately from unrelated event spending.
+     * @throws IOException if the example cannot be read
+     */
+    @Test void eventChannels() throws IOException
+    {
+        loadBudget();
+        inputs.setProperty("EventMerchant_1", "Cards");
+        inputs.setProperty("LedgerCardMerchant_3", "Cards");
+        inputs.setProperty("ExpenseLabelMerchantFees", "Fee");
+        inputs.setProperty("ExpenseLabelEventRefunds", "Refund");
+        inputs.setProperty("Split1Expense_1", "Fee");
+        inputs.setProperty("Split2Expense_1", "Refund");
+        verify(Map.of("EventChannel1Receipts_1", "8", "EventChannel0Fees_1", "-20",
+                "EventChannel0Refunds_1", "-5", "EventNet_1", "-17"));
+    }
 }

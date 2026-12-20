@@ -454,6 +454,7 @@ final class Schedules
             throw new IllegalStateException("Balance and statement disagree on ChangeNetWorth");
         lines.putAll(statement);
         schedule.funds(warnings);
+        BudgetReport.calculate(schedule, lines, warnings);
         var difference = lines.get("ReconciliationDifference");
         if (difference.signum() != 0)
             warnings.add("ReconciliationDifference " + difference + " requires review before closing.");

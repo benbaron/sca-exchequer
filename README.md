@@ -191,3 +191,9 @@ back to the bank statements, ledger splits and inventory records.
 Run `java -jar target/sca-exchequer-0.7.0.jar report examples/funds.txt`.
 The [fund calculation trace](docs/FUNDS.md) explains how declared balances
 relate to cash and how the report checks each transfer date.
+
+## Budget and event accounting
+
+Run `java -jar target/sca-exchequer-0.7.0.jar report examples/budget.txt`.
+The [budget trace](docs/BUDGET.md) explains event results, variances and the
+adjustments that reconcile budget activity to the change in net worth.
