@@ -44,7 +44,7 @@ public class RulesTest
     }
     /**
      * Compares calculated cells with cached values when a private workbook is supplied.
-     * <p>The optional scenario treats the malformed statement date at Ledger!E103 as blank in
+     * <p>The optional scenario treats the malformed statement date in LedgerClearingDate_95 as blank in
      * memory. Affected cash lines are compared with the reconstructed register while
      * unaffected cells retain the workbook baseline.
      *
@@ -84,6 +84,12 @@ public class RulesTest
                 return type == org.apache.poi.ss.usermodel.CellType.STRING ? cell.getStringCellValue()
                                                                            : cell.getRawValue();
             };
+            var assets = AssetReport.calculate(source);
+            assets.forEach((field, amount) ->
+            {
+                var expected = read.apply(field);
+                check(amount.compareTo(expected) == 0, field);
+            });
             var actual = Schedules.calculate(source);
             if (Boolean.getBoolean("scenario"))
             {

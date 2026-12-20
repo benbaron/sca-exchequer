@@ -51,9 +51,9 @@ public class Rules
     /**
      * Computes net worth, net income and the reconciliation difference from statement detail
      * lines.
-     * <p>The change column is summed independently of opening and closing balances. J37
+     * <p>The change column is summed independently of opening and closing balances. ReconciliationDifference
      * compares that change in net worth with rounded net income and is mirrored on IncomeStmt
-     * at H47.
+     * as IncomeDifference.
      *
      * @param get numeric cell reader keyed by accounting field name
      * @return statement totals and reconciliation differences keyed by name

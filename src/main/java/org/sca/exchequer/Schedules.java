@@ -14,14 +14,14 @@ final class Schedules
 {
     private final Function<String, String> input;
     private final Map<String, BigDecimal> out = new LinkedHashMap<>();
-    private final int year, quarter;
+    final int year, quarter;
 
     /**
      * Binds the sparse input reader to a validated reporting year and quarter.
      *
      * @param input sparse source-cell reader keyed by accounting field name
      */
-    private Schedules(Function<String, String> input)
+    Schedules(Function<String, String> input)
     {
         this.input = input;
         year = number("ReportingYear").intValueExact();
@@ -37,7 +37,7 @@ final class Schedules
      * @param key accounting field name of the source cell
      * @return cell text, or an empty string for an absent cell
      */
-    private String text(String key)
+    String text(String key)
     {
         return Objects.requireNonNullElse(input.apply(key), "");
     }
@@ -50,7 +50,7 @@ final class Schedules
      * @return decimal amount or zero for an absent or empty cell
      * @throws IllegalArgumentException if a nonblank amount cannot be parsed
      */
-    private BigDecimal number(String key)
+    BigDecimal number(String key)
     {
         String raw = text(key);
         if (raw.isEmpty())
@@ -204,7 +204,7 @@ final class Schedules
 
     /**
      * Groups ten opening and closing balances by interest flag for the statement.
-     * <p>The fourth slot selects adjusted row 56 and the tenth reads literal X145. Other slots
+     * <p>Bank4ReportedBalance uses the adjusted balance. UndepositedReportedBalance is a literal. Other slots
      * use the quarter-end statement column.
      */
     private void banks()
@@ -236,7 +236,7 @@ final class Schedules
     }
 
     /**
-     * Totals asset detail rows 11 through 519 and maps them to balance and income schedules.
+     * Totals assetFields detail ranges and maps them to balance and income schedules.
      * Accumulated depreciation reduces assets, and the fourth quarter enables the annual
      * depreciation expense.
      */
@@ -245,6 +245,18 @@ final class Schedules
         for (String field : assetFields())
             out.put("AssetTotal" + field, Rules.sum(this::number, "Asset" + field));
         out.put("DepreciationEnabled", quarter == 4 ? ONE : ZERO);
+        summarizeInventory(out);
+        for (String type : List.of("Inventory", "FiveYear", "SevenYear", "Regalia"))
+            out.put(type + "SaleCost", out.get("AssetTotal" + type + "Sold"));
+    }
+
+    /**
+     * Maps item totals to the summary with depreciation presented as a reduction.
+     * @param out named inventory totals and destination summary amounts
+     * @see AssetReport#calculate
+     */
+    static void summarizeInventory(Map<String, BigDecimal> out)
+    {
         for (String period : List.of("Opening", "Closing"))
         {
             String summary = "Summary" + period, asset = "AssetTotal" + period;
@@ -254,8 +266,6 @@ final class Schedules
             out.put(summary + "AccumulatedDepreciation", out.get(asset + "Depreciation").negate());
             out.put(summary + "Regalia", out.get(asset + "Regalia"));
         }
-        for (String type : List.of("Inventory", "FiveYear", "SevenYear", "Regalia"))
-            out.put(type + "SaleCost", out.get("AssetTotal" + type + "Sold"));
     }
 
     /**
@@ -267,7 +277,7 @@ final class Schedules
      * @throws IllegalArgumentException if the source contains an invalid date
      * @see #date
      */
-    private LocalDate checkedDate(String key)
+    LocalDate checkedDate(String key)
     {
         try
         {
@@ -287,7 +297,7 @@ final class Schedules
      * @param setting Summary field name containing the expected label
      * @return true for a nonempty match ignoring case
      */
-    private boolean matches(String key, String setting)
+    boolean matches(String key, String setting)
     {
         return !text(key).isEmpty() && text(key).equalsIgnoreCase(text(setting));
     }
@@ -311,7 +321,7 @@ final class Schedules
     /**
      * Writes register entries, category totals and opening reversals into the current
      * schedule.
-     * <p>Rows 41 through 325 retain source row numbers for tracing. The early-clearance flag
+     * <p>RegisterSourceRow members retain ledger row numbers for tracing. The early-clearance flag
      * is advisory. Selection still uses the recorded date. Register overflow is rejected to
      * avoid truncating financial activity.
      *
@@ -355,7 +365,7 @@ final class Schedules
             if (text(fields("LedgerBankTiming").get(r)).isEmpty())
                 throw new IllegalArgumentException("Missing bank timing at " +
                                                    fields("LedgerBankTiming").get(r));
-            // FU is a review flag. HR still uses the recorded date.
+            // LedgerEarlyClearance is advisory. RegisterSourceRow still uses LedgerClearingDate.
             boolean early =
                     cleared != null && cleared.isAfter(LocalDate.of(year, 1, 1)) && cleared.isBefore(issued);
             out.put(fields("LedgerEarlyClearance").get(r), early ? ONE : ZERO);

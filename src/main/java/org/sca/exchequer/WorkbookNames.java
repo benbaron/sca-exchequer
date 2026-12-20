@@ -204,6 +204,7 @@ public final class WorkbookNames
         ledger();
         accounts();
         inventory();
+        assetSources();
     }
 
     /** Binds balance, income and reconciliation lines and their summation ranges. */
@@ -360,6 +361,34 @@ public final class WorkbookNames
                 rows("Accounts!"
                              + "EFGHIJKLMNOPQ".charAt(m),
                      start, prefix + MONTHS[m], "Book Statement Pending Adjusted Difference");
+        }
+    }
+
+    /** Binds opening detail, timing, item quantities and per-transaction asset changes. */
+    private static void assetSources()
+    {
+        series("ReceivableDetail", "AssetDetails!H", 14, 23);
+        series("PrepaidDetail", "AssetDetails!H", 31, 51);
+        series("OtherAssetDetail", "AssetDetails!H", 59, 66);
+        bind("PreviousTiming", "Summary!AE27");
+        series("LedgerParty", "Ledger!G", FIRST_LEDGER_ROW, 608);
+        series("ReceivableActivity", "Ledger!PK", FIRST_LEDGER_ROW, 608);
+        series("PrepaidActivity", "Ledger!PM", FIRST_LEDGER_ROW, 608);
+        series("OtherAssetActivity", "Ledger!PO", FIRST_LEDGER_ROW, 608);
+        for (int i = 0; i < 4; i++)
+        {
+            String prefix = "Split" + (i + 1);
+            String column = "Ledger!" + "ABCD".charAt(i);
+            series(prefix + "Item", column + "L", FIRST_LEDGER_ROW, 608);
+            series(prefix + "Quantity", column + "M", FIRST_LEDGER_ROW, 608);
+        }
+        bind("ItemClassPlaceholder", "Summary!AI4");
+        rows("Summary!AI", 5, "AssetLabel", "Inventory FiveYear SevenYear Regalia");
+        for (String pair : List.of("B Acquired", "D OpeningUnits", "E OpeningCost", "I Class",
+                                   "R Released", "T ReleasedUnits", "AE AppraisalDate", "AF AppraisedUnitValue"))
+        {
+            String[] parts = pair.split(" ");
+            series("Item" + parts[1], "Assets&Inventory!" + parts[0], 11, 519);
         }
     }
 

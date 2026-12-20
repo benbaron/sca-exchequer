@@ -93,6 +93,14 @@ Use statements with examples/statements.txt as the schedule input format. It com
 | Summary AB10 | Merchant NMR classification between H41 and H43 |
 | Both statements | IncomeStmt H45, BalanceStmt J35:J37 and IncomeStmt H46:H47 |
 
+## Total assets from source detail
+
+Run `java -jar target/sca-exchequer-0.7.0.jar assets examples/assets.txt`.
+The [asset calculation trace](docs/ASSETS.md) follows the nine named lines
+from total assets to cash balances, opening detail, ledger splits and
+inventory. The example opens at 287 and closes at 282. Supply cash and
+interest-bearing balances from the bank report. Omitted amounts default to zero.
+
 ## Supporting schedules (0.3.0)
 
 The schedules command chains ledger classification, bank balances and asset totals into statements. Its 8,134 output addresses include the 191 previous results. The synthetic sample produces net income 35 and a zero difference. Use a separate private input file for your own data.

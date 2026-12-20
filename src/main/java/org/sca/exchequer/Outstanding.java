@@ -5,7 +5,7 @@ import java.time.LocalDate;
 import java.util.*;
 import static java.math.BigDecimal.ZERO;
 
-/** Signed amounts. An opening reversal supersedes the statement date (Outstanding U:W). */
+/** Signed amounts. An opening reversal supersedes the statement date (CarryReversalDate overrides CarryClearingDate). */
 final class Outstanding
 {
     enum Kind
@@ -131,7 +131,7 @@ final class Outstanding
                 continue;
             if (item.cleared() != null && !item.cleared().isAfter(cutoff))
                 continue;
-            // Ledger HR does not test reversal eligibility X. Flag ambiguous cases for review.
+            // RegisterSourceRow does not test LedgerActive. Flag ambiguous cases for review.
             if (item.reversed() != null && !item.reversed().isAfter(cutoff))
                 throw new IllegalArgumentException("Review uncleared reversal for ledger row " +
                                                    movement.sourceRow());
