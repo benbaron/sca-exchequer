@@ -26,7 +26,7 @@ The same current outstanding total appears on both sides. A missing uncleared pa
 
 * Accounts N23 adds AE23:AM23 (opening reversals) to AE25:AM25. AE25 already reads Ledger UC10, which includes UC24, and both UC24 and AE23 read Outstanding AS50. Accounts N8 avoids the extra term. The Java calculation applies a reversal once, flags the later-block discrepancy and has a separate second-account test. Confirm the desired handling before using as an official report.
 * Accounts X55 points to row 56 (adjusted balance). This monthly view uses row 54 as the original statement and row 56 as the adjustment result. The legacy schedules command retains its existing template mapping.
-* The tenth block computes its own statement rather than accepting an independently supplied balance. It is outside this bank command. Use the outstanding schedule for undeposited funds.
+* The tenth block computes its own statement. See the separate undeposited funds calculation below.
 * The calculation uses each transaction's own dates, including the row 72 cases described in FORMULA-SEMANTICS.md. Early clearance is flagged. Java recognizes the transaction starting on its issue date. A reversal without a prior or simultaneous clearance requires review. This is a read-only calculation with no statement matching or persistence.
 
 ## Balance statement bank rows
@@ -40,4 +40,24 @@ An inactive bank leaves a gap so Summary!B27 always maps to row 17.
 BalanceStmt!V9:V17 reads Accounts!X10, X25, …, X130. The bank command preserves
 the fourth bank's X55 link to adjusted balance and warns whenever that changes
 V12. The original statement remains available in H54, K54, N54 or Q54.
-The command omits V19 because it also requires row 18 for undeposited funds.
+
+## Undeposited funds
+
+BalanceStmt!V19 sums V9:V18. V18 reads Accounts!X145, a literal zero in the
+reference workbook. A template override is included once. X19 still sums
+only X9:X17 because the tenth slot has no independent statement to reconcile.
+
+Trace Accounts!H144 (March) back to H143 minus H145.
+
+* H145 reads Outstanding!AU47. Sum the signed opening items matching Summary!B28
+  that remain unresolved at March 31. A reversal date takes precedence over clearance.
+* H143 starts with C152 from Outstanding!AR47 (all matching opening items).
+  Subtract opening reversals through March, then add Ledger!UE45 via AG147
+  for current bank timing, issued by March 31 and still uncleared. Round to cents.
+  AE145:AG145 is blank in the template. Clearing an opening item reduces H145
+  while reversing it reduces both H143 and H145.
+* H146 adds H145 back to H144 and rounds. H147 checks the difference against H143.
+  No formula connects H144 to X145.
+
+Java uses full date cutoffs for opening items. The template compares month numbers
+alone, which can treat a next-year clearance as occurring this year.

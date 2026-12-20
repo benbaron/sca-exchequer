@@ -90,3 +90,5 @@ Supply a dedicated properties file with Summary H6/H7 for year and quarter, AE25
 For bank one read X12 for the quarter-end difference and X13 for any difference through cutoff (1 means review). Differences and date warnings go to standard error. A successful run means the calculation finished. Review the flags before closing any period.
 
 The bank command also prints BalanceStmt!V, X and Z for active banks in rows 9–17 and the net difference in X19. Check each Z flag even when X19 is zero.
+
+For undeposited funds, set `Summary!B28` to the account name used in Outstanding J and Ledger J. The bank command calculates Accounts rows 143–147 without monthly statement inputs. BalanceStmt!V19 includes V18 from the separate template literal `Accounts!X145` (defaults to zero). See [the formula trace](docs/BANK-RECONCILIATION.md#undeposited-funds).

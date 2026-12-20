@@ -123,4 +123,43 @@ class BankReportTest {
         assertEquals(report.cells().get("Accounts!X55"),report.cells().get("BalanceStmt!V12"));
         assertTrue(report.warnings().stream().anyMatch(w -> w.contains("X55")));
     }
+
+    @Test void undepositedActivityStaysSeparateFromReportedBalance() {
+        p.setProperty("Summary!B28","Undeposited");
+        p.setProperty("Outstanding!J15","Undeposited");
+        p.setProperty("Outstanding!K15","12");
+        p.setProperty("Outstanding!F15","2026-02-01");
+        p.setProperty("Ledger!J10","Undeposited");
+        p.setProperty("Ledger!D10","2026-01-31");
+        p.setProperty("Ledger!K10","Now");
+        p.setProperty("Ledger!AH10","8");
+        p.setProperty("Ledger!E10","2026-03-31");
+        expect("F143","20");
+        expect("F144","8");
+        expect("G144","20");
+        expect("H144","12");
+        var cells=run().cells();
+        assertEquals(0,cells.get("BalanceStmt!V18").signum());
+        assertEquals(0,cells.get("BalanceStmt!V19").compareTo(new BigDecimal("65")));
+        p.setProperty("Accounts!X145","4");
+        assertEquals(0,run().cells().get("BalanceStmt!V19").compareTo(new BigDecimal("69")));
+        assertFalse(run().cells().containsKey("BalanceStmt!X18"));
+    }
+
+    @Test void reversalRemovesOpeningFundsInSeptember() {
+        p.clear();
+        p.setProperty("Summary!H6","2026");
+        p.setProperty("Summary!H7","4");
+        p.setProperty("Summary!AE25","Now");
+        p.setProperty("Summary!B28","Cash");
+        p.setProperty("Outstanding!J33","Cash");
+        p.setProperty("Outstanding!K33","15");
+        p.setProperty("Outstanding!L33","2026-09-30");
+        expect("M145","15");
+        expect("N143","0");
+        expect("Q143","0");
+        var cells=run().cells();
+        assertEquals(0,cells.get("Outstanding!BA47").signum());
+        assertEquals(0,cells.get("Outstanding!BD47").signum());
+    }
 }
