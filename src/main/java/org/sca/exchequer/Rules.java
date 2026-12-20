@@ -28,13 +28,13 @@ public class Rules
      * @param get numeric worksheet reader
      * @param rangeName name of the line group or detail range
      * @return exact total of the named range
-     * @see WorkbookNames#range
+     * @see WorkbookNames#fields
      */
     static BigDecimal sum(Function<String, BigDecimal> get, String rangeName)
     {
         BigDecimal total = BigDecimal.ZERO;
-        for (String address : range(rangeName))
-            total = total.add(Objects.requireNonNull(get.apply(address), address));
+        for (String field : fields(rangeName))
+            total = total.add(Objects.requireNonNull(get.apply(field), field));
         return total;
     }
     /**
@@ -55,8 +55,8 @@ public class Rules
      * compares that change in net worth with rounded net income and is mirrored on IncomeStmt
      * at H47.
      *
-     * @param get numeric cell reader keyed by sheet-qualified address
-     * @return statement totals and reconciliation differences keyed by address
+     * @param get numeric cell reader keyed by accounting field name
+     * @return statement totals and reconciliation differences keyed by name
      * @see Statements#calculate
      */
     static Map<String, BigDecimal> calculate(Function<String, BigDecimal> get)
@@ -66,23 +66,23 @@ public class Rules
         {
             var assets = sum(get, period + "Assets");
             var debts = sum(get, period + "Liabilities");
-            result.put(cell(period + "TotalAssets"), assets);
-            result.put(cell(period + "TotalLiabilities"), debts);
-            result.put(cell(period + "NetWorth"), round(assets.subtract(debts)));
+            result.put(period + "TotalAssets", assets);
+            result.put(period + "TotalLiabilities", debts);
+            result.put(period + "NetWorth", round(assets.subtract(debts)));
         }
-        var change = result.get(cell("ChangeNetWorth"));
+        var change = result.get("ChangeNetWorth");
         var gross = sum(get, "RevenueLines");
         var expenses = sum(get, "ExpenseLines");
         var net = gross.subtract(expenses);
-        result.put(cell("GrossIncome"), gross);
-        result.put(cell("TotalExpenses"), expenses);
-        result.put(cell("NetIncome"), net);
-        result.put(cell("ReportedNetWorthChange"), round(change));
-        result.put(cell("ReportedNetIncome"), round(net));
+        result.put("GrossIncome", gross);
+        result.put("TotalExpenses", expenses);
+        result.put("NetIncome", net);
+        result.put("ReportedNetWorthChange", round(change));
+        result.put("ReportedNetIncome", round(net));
         var difference = round(change.subtract(round(net)));
-        result.put(cell("ReconciliationDifference"), difference);
-        result.put(cell("IncomeNetWorthChange"), change);
-        result.put(cell("IncomeDifference"), difference);
+        result.put("ReconciliationDifference", difference);
+        result.put("IncomeNetWorthChange", change);
+        result.put("IncomeDifference", difference);
         return result;
     }
 }

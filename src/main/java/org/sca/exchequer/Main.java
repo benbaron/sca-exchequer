@@ -13,34 +13,35 @@ public final class Main
 {
     /**
      * Resolves named inputs once and rejects aliases that would overwrite the same amount.
-     * @param values properties to normalize to workbook addresses
+     * @param values properties to normalize to symbolic keys
      * @return whether results should use purpose names
      * @throws IllegalArgumentException if two keys identify one field or a name is unknown
      */
     static boolean normalize(Properties values)
     {
         boolean named = false;
+        var normalized = new Properties();
         for (String key : values.stringPropertyNames())
         {
-            if (key.contains("!"))
-                continue;
-            String address = cell(key);
-            if (values.containsKey(address))
-                throw new IllegalArgumentException("Duplicate input " + key + " / " + address);
-            values.put(address, values.remove(key));
-            named = true;
+            boolean address = key.contains("!");
+            String field = address ? name(key) : name(cell(key));
+            if (normalized.putIfAbsent(field, values.getProperty(key)) != null)
+                throw new IllegalArgumentException("Duplicate input for " + field);
+            named |= !address;
         }
+        values.clear();
+        values.putAll(normalized);
         return named;
     }
 
     /**
      * Prints amounts using the same vocabulary as the input file.
-     * @param results calculated amounts keyed by template address
-     * @param named whether to translate addresses to readable names
+     * @param results calculated amounts keyed by accounting name
+     * @param named whether to retain symbolic keys in the output
      */
     private static void print(Map<String, BigDecimal> results, boolean named)
     {
-        results.forEach((k, v) -> System.out.println((named ? name(k) : k) + "=" + v.toPlainString()));
+        results.forEach((k, v) -> System.out.println((named ? k : cell(k)) + "=" + v.toPlainString()));
     }
 
     /**
@@ -150,9 +151,9 @@ public final class Main
             (command.equals("lookup") ? args.length != 2 : args.length > 1))
         {
             throw new IllegalArgumentException(
-                    "Use names, ranges, range NAME, bank FILE, family Sheet!A1, clearing ISSUED CLEARED " +
-                    "CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules " +
-                    "FILE, statements FILE or calculate FILE");
+                    "Use names, ranges, range NAME, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
+                    + "CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules "
+                    + "FILE, statements FILE or calculate FILE");
         }
         var counts = new LinkedHashMap<String, Integer>();
         int total = 0, errors = 0;

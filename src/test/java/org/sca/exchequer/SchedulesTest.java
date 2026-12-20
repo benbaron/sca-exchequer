@@ -21,6 +21,7 @@ class SchedulesTest
         try (var reader = Files.newBufferedReader(Path.of("examples/schedules.txt")))
         {
             p.load(reader);
+            Main.normalize(p);
         }
     }
 
@@ -28,13 +29,13 @@ class SchedulesTest
     @Test void cutoffAndReversal()
     {
         var result = Schedules.calculate(p::getProperty);
-        assertEquals(new BigDecimal("35"), result.get("IncomeStmt!H45"));
-        assertEquals(0, result.get("BalanceStmt!J37").signum());
-        p.setProperty("Ledger!D9", "2026-10-01");
-        p.setProperty("Ledger!Q10", "2026-09-30");
-        assertEquals(0, Schedules.calculate(p::getProperty).get("IncomeStmt!H45").signum());
-        p.setProperty("Ledger!Q10", "2026-10-01");
-        assertEquals(new BigDecimal("-15"), Schedules.calculate(p::getProperty).get("IncomeStmt!H45"));
+        assertEquals(new BigDecimal("35"), result.get("NetIncome"));
+        assertEquals(0, result.get("ReconciliationDifference").signum());
+        p.setProperty("LedgerIssueDate_1", "2026-10-01");
+        p.setProperty("LedgerReversalDate_2", "2026-09-30");
+        assertEquals(0, Schedules.calculate(p::getProperty).get("NetIncome").signum());
+        p.setProperty("LedgerReversalDate_2", "2026-10-01");
+        assertEquals(new BigDecimal("-15"), Schedules.calculate(p::getProperty).get("NetIncome"));
     }
 
     /**
@@ -43,30 +44,30 @@ class SchedulesTest
      */
     @Test void splitClassificationAndTiming()
     {
-        p.setProperty("Ledger!BH9", "3");
-        p.setProperty("Ledger!BI9", "REGISTRATION");
-        p.setProperty("Ledger!CH9", "2");
-        p.setProperty("Ledger!CJ9", "Rent");
-        p.setProperty("Ledger!CK9", "Activity");
-        p.setProperty("Ledger!M10", "Future");
-        assertEquals(new BigDecimal("51"), Schedules.calculate(p::getProperty).get("IncomeStmt!H45"));
-        p.setProperty("Ledger!CK9", "Unknown");
+        p.setProperty("Split2Amount_1", "3");
+        p.setProperty("Split2Revenue_1", "REGISTRATION");
+        p.setProperty("Split3Amount_1", "2");
+        p.setProperty("Split3Expense_1", "Rent");
+        p.setProperty("Split3Function_1", "Activity");
+        p.setProperty("LedgerRecognitionTiming_2", "Future");
+        assertEquals(new BigDecimal("51"), Schedules.calculate(p::getProperty).get("NetIncome"));
+        p.setProperty("Split3Function_1", "Unknown");
         assertThrows(IllegalArgumentException.class, () -> Schedules.calculate(p::getProperty));
     }
 
     /** Exercises special bank mappings and the year-end asset schedules. */
     @Test void bankExceptionsAndYearEndAssets()
     {
-        p.setProperty("Summary!H7", "4");
-        p.setProperty("Accounts!B59", "Yes");
-        p.setProperty("Accounts!Q56", "70");
-        p.setProperty("Accounts!X145", "10");
-        p.setProperty("Accounts!B149", "Yes");
-        p.setProperty("Assets&Inventory!AY519", "42");
-        p.setProperty("Assets&Inventory!CR11", "5");
+        p.setProperty("ReportingQuarter", "4");
+        p.setProperty("Bank4InterestFlag", "Yes");
+        p.setProperty("Bank4DecemberAdjusted", "70");
+        p.setProperty("UndepositedReportedBalance", "10");
+        p.setProperty("UndepositedInterestFlag", "Yes");
+        p.setProperty("AssetActivityDepreciation_509", "42");
+        p.setProperty("AssetFiveYearSold_1", "5");
         var result = Schedules.calculate(p::getProperty);
-        assertEquals(new BigDecimal("80"), result.get("BalanceStmt!Q11"));
-        assertEquals(new BigDecimal("42"), result.get("IncomeStmt!F27"));
-        assertEquals(new BigDecimal("5"), result.get("IncomeStmt!Q9"));
+        assertEquals(new BigDecimal("80"), result.get("ClosingBankInterest"));
+        assertEquals(new BigDecimal("42"), result.get("ActivityExpenseDepreciation"));
+        assertEquals(new BigDecimal("5"), result.get("OtherSaleCosts"));
     }
 }

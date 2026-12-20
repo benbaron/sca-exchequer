@@ -19,22 +19,22 @@ final class Schedules
     /**
      * Binds the sparse input reader to a validated reporting year and quarter.
      *
-     * @param input sparse source-cell reader keyed by worksheet address
+     * @param input sparse source-cell reader keyed by accounting field name
      */
     private Schedules(Function<String, String> input)
     {
         this.input = input;
-        year = number(cell("ReportingYear")).intValueExact();
-        quarter = number(cell("ReportingQuarter")).intValueExact();
+        year = number("ReportingYear").intValueExact();
+        quarter = number("ReportingQuarter").intValueExact();
         if (year < 1901 || year > 9999 || quarter < 1 || quarter > 4)
             throw new IllegalArgumentException(
-                    "Expected reporting year in Summary!H6 and quarter 1-4 in Summary!H7");
+                    "Expected reporting year in ReportingYear and quarter 1-4 in ReportingQuarter");
     }
 
     /**
      * Reads a source cell and normalizes missing text to the empty string.
      *
-     * @param key sheet-qualified address of the source cell
+     * @param key accounting field name of the source cell
      * @return cell text, or an empty string for an absent cell
      */
     private String text(String key)
@@ -44,9 +44,9 @@ final class Schedules
 
     /**
      * Reads an unrounded decimal, interpreting a blank schedule amount as zero and identifying
-     * malformed cells by address.
+     * malformed cells by name.
      *
-     * @param key sheet-qualified address of the source cell
+     * @param key accounting field name of the source cell
      * @return decimal amount or zero for an absent or empty cell
      * @throws IllegalArgumentException if a nonblank amount cannot be parsed
      */
@@ -68,7 +68,7 @@ final class Schedules
     /**
      * Converts an optional ISO date or integral Excel date serial to a calendar date.
      *
-     * @param key sheet-qualified address of the source cell
+     * @param key accounting field name of the source cell
      * @return calendar date, or {@code null} for a blank cell
      */
     private LocalDate date(String key)
@@ -83,11 +83,11 @@ final class Schedules
 
     /**
      * Finds a nonempty classification's zero-based position without regard to case. Reports
-     * the source address when no label matches.
+     * the source field when no label matches.
      *
      * @param names ordered classification labels from the template
      * @param value classification text to locate
-     * @param key sheet-qualified address of the source cell
+     * @param key accounting field name of the source cell
      * @return zero-based position of the first matching label
      * @throws IllegalArgumentException if no nonempty classification matches
      */
@@ -113,60 +113,60 @@ final class Schedules
         var revenues = new ArrayList<String>();
         var costs = new ArrayList<String>();
         for (String category : revenueCategories())
-            revenues.add(text(cell("RevenueLabel" + category)));
+            revenues.add(text("RevenueLabel" + category));
         for (String category : expenseCategories())
-            costs.add(text(cell("ExpenseLabel" + category)));
-        var functions = functions().stream().map(f -> text(cell(f + "Label"))).toList();
-        String now = text(cell("CurrentTiming"));
-        for (int r = 0; r < range("LedgerIssueDate").size(); r++)
+            costs.add(text("ExpenseLabel" + category));
+        var functions = functions().stream().map(f -> text(f + "Label")).toList();
+        String now = text("CurrentTiming");
+        for (int r = 0; r < fields("LedgerIssueDate").size(); r++)
         {
-            var transaction = date(range("LedgerIssueDate").get(r));
-            var reversal = date(range("LedgerReversalDate").get(r));
+            var transaction = date(fields("LedgerIssueDate").get(r));
+            var reversal = date(fields("LedgerReversalDate").get(r));
             int month = Rules.statementMonth(transaction, year, true);
             boolean included = month > 0 && month <= 3 * quarter;
             boolean active =
                     reversal == null || reversal.getYear() != year || reversal.getMonthValue() > 3 * quarter;
             boolean current =
-                    !now.isEmpty() && now.equalsIgnoreCase(text(range("LedgerRecognitionTiming").get(r)));
-            out.put(range("LedgerIssueMonth").get(r), BigDecimal.valueOf(month));
-            out.put(range("LedgerInPeriod").get(r), included ? ONE : ZERO);
-            out.put(range("LedgerActive").get(r), active ? ONE : ZERO);
-            out.put(range("LedgerCurrentRecognition").get(r), current ? ONE : ZERO);
+                    !now.isEmpty() && now.equalsIgnoreCase(text(fields("LedgerRecognitionTiming").get(r)));
+            out.put(fields("LedgerIssueMonth").get(r), BigDecimal.valueOf(month));
+            out.put(fields("LedgerInPeriod").get(r), included ? ONE : ZERO);
+            out.put(fields("LedgerActive").get(r), active ? ONE : ZERO);
+            out.put(fields("LedgerCurrentRecognition").get(r), current ? ONE : ZERO);
             for (int split = 0; split < 4; split++)
             {
                 String splitName = "Split" + (split + 1);
-                var amount = number(range(splitName + "Amount").get(r));
-                String inc = text(range(splitName + "Revenue").get(r)),
-                       exp = text(range(splitName + "Expense").get(r));
+                var amount = number(fields(splitName + "Amount").get(r));
+                String inc = text(fields(splitName + "Revenue").get(r)),
+                       exp = text(fields(splitName + "Expense").get(r));
                 var signed = exp.isEmpty() ? amount : amount.negate();
                 var expense = included && current && active ? amount : ZERO;
-                out.put(range(splitName + "Signed").get(r), signed);
-                out.put(range(splitName + "Recognized").get(r), expense);
+                out.put(fields(splitName + "Signed").get(r), signed);
+                out.put(fields(splitName + "Recognized").get(r), expense);
                 if (amount.signum() == 0)
                     continue;
                 if (transaction == null || now.isEmpty() ||
-                    text(range("LedgerRecognitionTiming").get(r)).isEmpty())
+                    text(fields("LedgerRecognitionTiming").get(r)).isEmpty())
                     throw new IllegalArgumentException("Missing date or timing for Ledger row " +
                                                        ledgerRow(r));
                 if (!included || !current)
                     continue;
                 if (inc.isEmpty() == exp.isEmpty())
                     throw new IllegalArgumentException("Expected one category at " +
-                                                       range(splitName + "Amount").get(r));
+                                                       fields(splitName + "Amount").get(r));
                 // The template's income SUMIFS omits the reversal criterion used for expenses.
                 if (!inc.isEmpty())
                 {
-                    int category = index(revenues, inc, range(splitName + "Revenue").get(r));
-                    out.merge(cell(splitName + "Revenue" + revenueCategories().get(category)), signed,
+                    int category = index(revenues, inc, fields(splitName + "Revenue").get(r));
+                    out.merge(splitName + "Revenue" + revenueCategories().get(category), signed,
                               BigDecimal::add);
                 }
                 else if (active)
                 {
-                    int category = index(costs, exp, range(splitName + "Expense").get(r));
-                    int fn = index(functions, text(range(splitName + "Function").get(r)),
-                                   range(splitName + "Function").get(r));
-                    out.merge(cell(splitName + functions().get(fn) + expenseCategories().get(category)),
-                              expense, BigDecimal::add);
+                    int category = index(costs, exp, fields(splitName + "Expense").get(r));
+                    int fn = index(functions, text(fields(splitName + "Function").get(r)),
+                                   fields(splitName + "Function").get(r));
+                    out.merge(splitName + functions().get(fn) + expenseCategories().get(category), expense,
+                              BigDecimal::add);
                 }
             }
         }
@@ -175,12 +175,12 @@ final class Schedules
             var total = ZERO;
             for (int part = 1; part <= 4; part++)
             {
-                String key = cell("Split" + part + "Revenue" + category);
+                String key = "Split" + part + "Revenue" + category;
                 out.putIfAbsent(key, ZERO);
                 total = total.add(out.get(key));
             }
-            out.put(cell("LedgerRevenue" + category), total);
-            out.put(cell("Revenue" + category), total);
+            out.put("LedgerRevenue" + category, total);
+            out.put("Revenue" + category, total);
         }
         for (String category : expenseCategories())
         {
@@ -190,15 +190,15 @@ final class Schedules
                 var subtotal = ZERO;
                 for (int part = 1; part <= 4; part++)
                 {
-                    String key = cell("Split" + part + function + category);
+                    String key = "Split" + part + function + category;
                     out.putIfAbsent(key, ZERO);
                     subtotal = subtotal.add(out.get(key));
                 }
-                out.put(cell("Ledger" + function + category), subtotal);
-                out.put(cell("Category" + function + category), subtotal);
+                out.put("Ledger" + function + category, subtotal);
+                out.put("Category" + function + category, subtotal);
                 total = total.add(subtotal);
             }
-            out.put(cell("LedgerExpense" + category), total);
+            out.put("LedgerExpense" + category, total);
         }
     }
 
@@ -211,28 +211,27 @@ final class Schedules
     {
         for (String period : List.of("Opening", "Closing"))
             for (String group : List.of("Interest", "NonInterest"))
-                out.put(cell(period + "Bank" + group), ZERO);
+                out.put(period + "Bank" + group, ZERO);
         for (int n = 0; n < 10; n++)
         {
             String bank = bankName(n);
-            var opening = number(range("AccountOpening").get(n));
+            var opening = number(fields("AccountOpening").get(n));
             // The fourth bank reports its adjusted balance. The tenth uses a literal.
-            var closing = n == 9 ? number(cell("UndepositedReportedBalance"))
-                                 : number(cell(bank + months().get(quarter * 3) +
-                                               (n == 3 ? "Adjusted" : "Statement")));
+            var closing =
+                    n == 9 ? number("UndepositedReportedBalance")
+                           : number(bank + months().get(quarter * 3) + (n == 3 ? "Adjusted" : "Statement"));
             if (n < 9)
-                out.put(cell(bank + "ReportedBalance"), closing);
-            out.put(range("BankOpening").get(n), opening);
-            out.put(range("BankClosing").get(n), closing);
+                out.put(bank + "ReportedBalance", closing);
+            out.put(fields("BankOpening").get(n), opening);
+            out.put(fields("BankClosing").get(n), closing);
             if (opening.signum() == 0 && closing.signum() == 0)
                 continue;
-            String key = cell(bank + "InterestFlag");
-            String group =
-                    index(List.of(text(cell("InterestNo")), text(cell("InterestYes"))), text(key), key) == 0
-                            ? "NonInterest"
-                            : "Interest";
-            out.merge(cell("OpeningBank" + group), opening, BigDecimal::add);
-            out.merge(cell("ClosingBank" + group), closing, BigDecimal::add);
+            String key = bank + "InterestFlag";
+            String group = index(List.of(text("InterestNo"), text("InterestYes")), text(key), key) == 0
+                                   ? "NonInterest"
+                                   : "Interest";
+            out.merge("OpeningBank" + group, opening, BigDecimal::add);
+            out.merge("ClosingBank" + group, closing, BigDecimal::add);
         }
     }
 
@@ -244,27 +243,26 @@ final class Schedules
     private void assets()
     {
         for (String field : assetFields())
-            out.put(cell("AssetTotal" + field), Rules.sum(this::number, "Asset" + field));
-        out.put(cell("DepreciationEnabled"), quarter == 4 ? ONE : ZERO);
+            out.put("AssetTotal" + field, Rules.sum(this::number, "Asset" + field));
+        out.put("DepreciationEnabled", quarter == 4 ? ONE : ZERO);
         for (String period : List.of("Opening", "Closing"))
         {
             String summary = "Summary" + period, asset = "AssetTotal" + period;
-            out.put(cell(summary + "Inventory"), out.get(cell(asset + "Inventory")));
-            out.put(cell(summary + "DepreciableEquipment"),
-                    out.get(cell(asset + "FiveYear")).add(out.get(cell(asset + "SevenYear"))));
-            out.put(cell(summary + "AccumulatedDepreciation"),
-                    out.get(cell(asset + "Depreciation")).negate());
-            out.put(cell(summary + "Regalia"), out.get(cell(asset + "Regalia")));
+            out.put(summary + "Inventory", out.get(asset + "Inventory"));
+            out.put(summary + "DepreciableEquipment",
+                    out.get(asset + "FiveYear").add(out.get(asset + "SevenYear")));
+            out.put(summary + "AccumulatedDepreciation", out.get(asset + "Depreciation").negate());
+            out.put(summary + "Regalia", out.get(asset + "Regalia"));
         }
         for (String type : List.of("Inventory", "FiveYear", "SevenYear", "Regalia"))
-            out.put(cell(type + "SaleCost"), out.get(cell("AssetTotal" + type + "Sold")));
+            out.put(type + "SaleCost", out.get("AssetTotal" + type + "Sold"));
     }
 
     /**
      * Parses a date and translates calendar, serial and numeric errors into a diagnostic
      * naming the input cell.
      *
-     * @param key sheet-qualified address of the source cell
+     * @param key accounting field name of the source cell
      * @return parsed date or {@code null} for a blank cell
      * @throws IllegalArgumentException if the source contains an invalid date
      * @see #date
@@ -285,22 +283,22 @@ final class Schedules
      * Tests a nonempty ledger value against a Summary classification label without regard to
      * case.
      *
-     * @param key sheet-qualified address of the source cell
+     * @param key accounting field name of the source cell
      * @param setting Summary field name containing the expected label
      * @return true for a nonempty match ignoring case
      */
     private boolean matches(String key, String setting)
     {
-        return !text(key).isEmpty() && text(key).equalsIgnoreCase(text(cell(setting)));
+        return !text(key).isEmpty() && text(key).equalsIgnoreCase(text(setting));
     }
 
     /**
      * Builds just the outstanding schedule from source fields and previously signed ledger
      * splits, without requiring a full income schedule.
      *
-     * @param input sparse source-cell reader keyed by worksheet address
-     * @param splits signed ledger amounts keyed by split output address
-     * @return register and summary amounts keyed by worksheet address
+     * @param input sparse source-cell reader keyed by accounting field name
+     * @param splits signed ledger amounts keyed by split output name
+     * @return register and summary amounts keyed by accounting field name
      * @see Outstanding#calculate
      */
     static Map<String, BigDecimal> outstanding(Function<String, String> input, Map<String, BigDecimal> splits)
@@ -317,56 +315,56 @@ final class Schedules
      * is advisory. Selection still uses the recorded date. Register overflow is rejected to
      * avoid truncating financial activity.
      *
-     * @param splits signed ledger amounts keyed by split output address
+     * @param splits signed ledger amounts keyed by split output name
      * @see Outstanding#calculate
      */
     private void outstanding(Map<String, BigDecimal> splits)
     {
         for (String key : List.of("RevenueLabelTransferIn", "ExpenseLabelBadDebt", "ExpenseLabelTransferOut",
                                   "CurrentTiming"))
-            if (text(cell(key)).isBlank())
-                throw new IllegalArgumentException("Missing classification " + cell(key));
+            if (text(key).isBlank())
+                throw new IllegalArgumentException("Missing classification " + key);
         var opening = new ArrayList<Outstanding.Item>();
         var movements = new ArrayList<Outstanding.Movement>();
 
-        for (int r = 0; r < range("CarryAmount").size(); r++)
+        for (int r = 0; r < fields("CarryAmount").size(); r++)
         {
-            var amount = number(range("CarryAmount").get(r));
+            var amount = number(fields("CarryAmount").get(r));
             if (amount.signum() != 0)
-                opening.add(new Outstanding.Item(amount, !text(range("CarryReference").get(r)).isEmpty(),
-                                                 checkedDate(range("CarryClearingDate").get(r)),
-                                                 checkedDate(range("CarryReversalDate").get(r))));
+                opening.add(new Outstanding.Item(amount, !text(fields("CarryReference").get(r)).isEmpty(),
+                                                 checkedDate(fields("CarryClearingDate").get(r)),
+                                                 checkedDate(fields("CarryReversalDate").get(r))));
         }
-        for (int r = 0; r < range("LedgerIssueDate").size(); r++)
+        for (int r = 0; r < fields("LedgerIssueDate").size(); r++)
         {
             var net = ZERO;
             var badDebt = ZERO;
             for (int part = 1; part <= 4; part++)
             {
                 String splitName = "Split" + part;
-                var amount = splits.get(range(splitName + "Signed").get(r));
+                var amount = splits.get(fields(splitName + "Signed").get(r));
                 net = net.add(amount);
-                if (matches(range(splitName + "Expense").get(r), "ExpenseLabelBadDebt"))
+                if (matches(fields(splitName + "Expense").get(r), "ExpenseLabelBadDebt"))
                     badDebt = badDebt.add(amount);
             }
-            out.put(range("LedgerNetAmount").get(r), net);
+            out.put(fields("LedgerNetAmount").get(r), net);
             if (net.signum() == 0)
                 continue;
-            var issued = checkedDate(range("LedgerIssueDate").get(r));
-            var cleared = checkedDate(range("LedgerClearingDate").get(r));
-            if (text(range("LedgerBankTiming").get(r)).isEmpty())
+            var issued = checkedDate(fields("LedgerIssueDate").get(r));
+            var cleared = checkedDate(fields("LedgerClearingDate").get(r));
+            if (text(fields("LedgerBankTiming").get(r)).isEmpty())
                 throw new IllegalArgumentException("Missing bank timing at " +
-                                                   range("LedgerBankTiming").get(r));
+                                                   fields("LedgerBankTiming").get(r));
             // FU is a review flag. HR still uses the recorded date.
             boolean early =
                     cleared != null && cleared.isAfter(LocalDate.of(year, 1, 1)) && cleared.isBefore(issued);
-            out.put(range("LedgerEarlyClearance").get(r), early ? ONE : ZERO);
-            var item = new Outstanding.Item(net, !text(range("LedgerReference").get(r)).isEmpty(), cleared,
-                                            checkedDate(range("LedgerReversalDate").get(r)));
+            out.put(fields("LedgerEarlyClearance").get(r), early ? ONE : ZERO);
+            var item = new Outstanding.Item(net, !text(fields("LedgerReference").get(r)).isEmpty(), cleared,
+                                            checkedDate(fields("LedgerReversalDate").get(r)));
             movements.add(new Outstanding.Movement(
-                    ledgerRow(r), issued, item, matches(range("LedgerBankTiming").get(r), "CurrentTiming"),
-                    matches(range("Split1Revenue").get(r), "RevenueLabelTransferIn") ||
-                            matches(range("Split1Expense").get(r), "ExpenseLabelTransferOut"),
+                    ledgerRow(r), issued, item, matches(fields("LedgerBankTiming").get(r), "CurrentTiming"),
+                    matches(fields("Split1Revenue").get(r), "RevenueLabelTransferIn") ||
+                            matches(fields("Split1Expense").get(r), "ExpenseLabelTransferOut"),
                     badDebt.signum() != 0));
         }
         var end = java.time.YearMonth.of(year, quarter * 3).atEndOfMonth();
@@ -374,10 +372,10 @@ final class Schedules
         int row = 0;
         for (var m : result.selected())
         {
-            if (row >= range("RegisterAmount").size())
-                throw new IllegalArgumentException("Outstanding register exceeds template row 325");
-            out.put(range("RegisterSourceRow").get(row), BigDecimal.valueOf(m.sourceRow()));
-            out.put(range("RegisterAmount").get(row), m.item().amount());
+            if (row >= fields("RegisterAmount").size())
+                throw new IllegalArgumentException("Outstanding register exceeds RegisterAmount capacity");
+            out.put(fields("RegisterSourceRow").get(row), BigDecimal.valueOf(m.sourceRow()));
+            out.put(fields("RegisterAmount").get(row), m.item().amount());
             row++;
         }
         for (var kind : Outstanding.Kind.values())
@@ -389,17 +387,17 @@ final class Schedules
                 case INCOMING_INSTRUMENT -> "PendingChecks";
                 case CASH -> "PendingCash";
             };
-            out.put(cell("RegisterOpening" + item), v.opening());
-            out.put(cell("RegisterResolved" + item), v.resolved());
-            out.put(cell("RegisterAdded" + item), v.additions());
-            out.put(cell("RegisterClosing" + item), v.closing());
-            out.put(cell("SummaryOpening" + item), v.opening());
-            out.put(cell("SummaryClosing" + item), v.closing());
+            out.put("RegisterOpening" + item, v.opening());
+            out.put("RegisterResolved" + item, v.resolved());
+            out.put("RegisterAdded" + item, v.additions());
+            out.put("RegisterClosing" + item, v.closing());
+            out.put("SummaryOpening" + item, v.opening());
+            out.put("SummaryClosing" + item, v.closing());
         }
-        out.put(cell("ReversedPayments"), result.reversedPayments());
-        out.put(cell("ReversedReceipts"), result.reversedReceipts());
+        out.put("ReversedPayments", result.reversedPayments());
+        out.put("ReversedReceipts", result.reversedReceipts());
         for (String period : List.of("Opening", "Closing"))
-            out.put(cell("Summary" + period + "OutstandingTotal"),
+            out.put("Summary" + period + "OutstandingTotal",
                     Rules.sum(out::get, period + "OutstandingItems"));
     }
 
@@ -407,7 +405,7 @@ final class Schedules
      * Calculates statements after reconstructing outstanding amounts from opening items and
      * ledger activity.
      *
-     * @param input sparse source-cell reader keyed by worksheet address
+     * @param input sparse source-cell reader keyed by accounting field name
      * @return calculated schedules and statements including the rebuilt register
      * @see Outstanding#calculate
      * @see Statements#calculate
@@ -420,8 +418,8 @@ final class Schedules
     /**
      * Calculates statements using supplied outstanding schedule balances.
      *
-     * @param input sparse source-cell reader keyed by worksheet address
-     * @return calculated schedule and statement cells keyed by worksheet address
+     * @param input sparse source-cell reader keyed by accounting field name
+     * @return calculated schedule and statement cells keyed by accounting field name
      * @see #reconcile
      */
     static Map<String, BigDecimal> calculate(Function<String, String> input)
@@ -433,9 +431,9 @@ final class Schedules
      * Runs the schedules in dependency order. Calculated cells take precedence over source
      * values when assembling the statements.
      *
-     * @param input sparse source-cell reader keyed by worksheet address
+     * @param input sparse source-cell reader keyed by accounting field name
      * @param reconcile whether to rebuild outstanding amounts from individual movements
-     * @return calculated schedule and statement cells keyed by worksheet address
+     * @return calculated schedule and statement cells keyed by accounting field name
      * @see #reconcile
      */
     private static Map<String, BigDecimal> calculate(Function<String, String> input, boolean reconcile)

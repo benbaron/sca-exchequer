@@ -18,7 +18,7 @@ final class Statements
     /**
      * Creates an empty statement calculation backed by a reader for numeric schedule lines.
      *
-     * @param source numeric schedule reader keyed by sheet-qualified address
+     * @param source numeric schedule reader keyed by accounting field name
      */
     private Statements(Function<String, BigDecimal> source)
     {
@@ -26,10 +26,10 @@ final class Statements
     }
 
     /**
-     * Returns a previously computed amount or reads the source schedule when the address has
+     * Returns a previously computed amount or reads the source schedule when the field has
      * not yet been calculated.
      *
-     * @param key sheet-qualified address of the source cell
+     * @param key accounting field name of the source cell
      * @return calculated amount or its source value
      */
     private BigDecimal value(String key)
@@ -38,21 +38,11 @@ final class Statements
     }
 
     /**
-     * Reads an accounting value by purpose from the current calculation or its input.
-     * @param field canonical workbook name
-     * @return amount assigned to the field
-     */
-    private BigDecimal amount(String field)
-    {
-        return value(cell(field));
-    }
-
-    /**
      * Calculates only the cash lines needed by the bank report from outstanding totals and
      * account classifications.
      *
-     * @param source numeric schedule reader keyed by sheet-qualified address
-     * @return cash detail, subtotals and changes keyed by balance statement address
+     * @param source numeric schedule reader keyed by accounting field name
+     * @return cash detail, subtotals and changes keyed by balance statement name
      * @see #cashRows
      */
     static Map<String, BigDecimal> cash(Function<String, BigDecimal> source)
@@ -75,18 +65,18 @@ final class Statements
         for (String period : List.of("Opening", "Closing"))
         {
             for (String item : List.of("OutstandingPayments", "PendingChecks", "PendingCash"))
-                cells.put(cell(period + item), amount("Summary" + period + item));
-            cells.put(cell(period + "NonInterestCash"), amount(period + "BankNonInterest"));
+                cells.put(period + item, value("Summary" + period + item));
+            cells.put(period + "NonInterestCash", value(period + "BankNonInterest"));
             var subtotal = Rules.sum(this::value, period + "CashComponents");
-            cells.put(cell(period + "CashSubtotal"), subtotal);
-            cells.put(cell(period + "Cash"), subtotal);
-            cells.put(cell(period + "InterestBearingCash"), amount(period + "BankInterest"));
+            cells.put(period + "CashSubtotal", subtotal);
+            cells.put(period + "Cash", subtotal);
+            cells.put(period + "InterestBearingCash", value(period + "BankInterest"));
         }
         for (String item : List.of("OutstandingPayments", "PendingChecks", "PendingCash", "NonInterestCash",
                                    "Cash", "InterestBearingCash"))
-            cells.put(cell("Change" + item),
-                      Rules.round(amount("Closing" + item).subtract(amount("Opening" + item))));
-        cells.put(cell("ChangeCashSubtotal"), Rules.sum(this::value, "ChangeCashComponents"));
+            cells.put("Change" + item,
+                      Rules.round(value("Closing" + item).subtract(value("Opening" + item))));
+        cells.put("ChangeCashSubtotal", Rules.sum(this::value, "ChangeCashComponents"));
     }
 
     /**
@@ -103,9 +93,9 @@ final class Statements
             boolean direct = line.equals("NewsletterLiability");
             if (!direct)
                 for (String period : List.of("Opening", "Closing"))
-                    cells.put(cell(period + line), amount("Summary" + period + line));
-            var delta = amount("Closing" + line).subtract(amount("Opening" + line));
-            cells.put(cell("Change" + line), direct ? delta : Rules.round(delta));
+                    cells.put(period + line, value("Summary" + period + line));
+            var delta = value("Closing" + line).subtract(value("Opening" + line));
+            cells.put("Change" + line, direct ? delta : Rules.round(delta));
         }
     }
 
@@ -115,25 +105,24 @@ final class Statements
      */
     private void revenue()
     {
-        cells.put(cell("OtherSaleCosts"), Rules.sum(this::value, "OtherSaleCostLines"));
-        cells.put(cell("PaymentRecovery"), amount("ReversedPayments").negate());
-        cells.put(cell("ReceiptReversal"), amount("ReversedReceipts"));
-        cells.put(cell("IncomeSameEntity"), amount("MerchantSameEntity"));
-        cells.put(cell("IncomeFundraising"), amount("RevenueInternalFundraising"));
+        cells.put("OtherSaleCosts", Rules.sum(this::value, "OtherSaleCostLines"));
+        cells.put("PaymentRecovery", value("ReversedPayments").negate());
+        cells.put("ReceiptReversal", value("ReversedReceipts"));
+        cells.put("IncomeSameEntity", value("MerchantSameEntity"));
+        cells.put("IncomeFundraising", value("RevenueInternalFundraising"));
         for (String line : List.of("ExternalFundraising", "Donations", "Demonstrations", "KingdomTransfers",
                                    "OtherTransfers", "Interest", "Newsletter"))
-            cells.put(cell("Income" + line), amount("Revenue" + line));
-        grossLessCost("Events", amount("RevenueEvents"),
-                      amount("CategoryTotalEventRefunds").add(amount("CategoryTotalMerchantFees")));
-        grossLessCost("InventorySales", amount("RevenueInventorySales"), amount("InventorySaleCost"));
-        grossLessCost("OtherSales", amount("RevenueAssetSales").add(amount("RevenueOtherSales")),
-                      amount("OtherSaleCosts"));
-        grossLessCost("Advertising", amount("RevenueAdvertising"),
-                      amount("CategoryTotalAdvertisingMaterials"));
-        cells.put(cell("IncomeOtherIncome"), amount("RevenueOtherIncome")
-                                                     .add(amount("RevenueStaleChecks"))
-                                                     .add(amount("PaymentRecovery"))
-                                                     .add(amount("RevenueDebtRecovery")));
+            cells.put("Income" + line, value("Revenue" + line));
+        grossLessCost("Events", value("RevenueEvents"),
+                      value("CategoryTotalEventRefunds").add(value("CategoryTotalMerchantFees")));
+        grossLessCost("InventorySales", value("RevenueInventorySales"), value("InventorySaleCost"));
+        grossLessCost("OtherSales", value("RevenueAssetSales").add(value("RevenueOtherSales")),
+                      value("OtherSaleCosts"));
+        grossLessCost("Advertising", value("RevenueAdvertising"), value("CategoryTotalAdvertisingMaterials"));
+        cells.put("IncomeOtherIncome", value("RevenueOtherIncome")
+                                               .add(value("RevenueStaleChecks"))
+                                               .add(value("PaymentRecovery"))
+                                               .add(value("RevenueDebtRecovery")));
     }
 
     /**
@@ -146,9 +135,9 @@ final class Statements
      */
     private void grossLessCost(String line, BigDecimal gross, BigDecimal cost)
     {
-        cells.put(cell("Income" + line + "Gross"), gross);
-        cells.put(cell("Income" + line + "Cost"), cost);
-        cells.put(cell("Income" + line), gross.subtract(cost));
+        cells.put("Income" + line + "Gross", gross);
+        cells.put("Income" + line + "Cost", cost);
+        cells.put("Income" + line, gross.subtract(cost));
     }
 
     /**
@@ -158,7 +147,7 @@ final class Statements
      */
     private void expenses()
     {
-        boolean depreciation = amount("DepreciationEnabled").signum() != 0;
+        boolean depreciation = value("DepreciationEnabled").signum() != 0;
         for (String line : expenseLines())
         {
             BigDecimal total = BigDecimal.ZERO;
@@ -167,38 +156,38 @@ final class Statements
                 BigDecimal cost = switch (line)
                 {
                     case "Depreciation" ->
-                        depreciation ? amount("AssetTotal" + function + "Depreciation") : BigDecimal.ZERO;
-                    case "AssetDisposals" -> amount("AssetTotal" + function + "Disposals");
-                    default -> amount("Category" + function + line);
+                        depreciation ? value("AssetTotal" + function + "Depreciation") : BigDecimal.ZERO;
+                    case "AssetDisposals" -> value("AssetTotal" + function + "Disposals");
+                    default -> value("Category" + function + line);
                 };
                 if (line.equals("BadDebt") && function.equals("Administration"))
-                    cost = cost.add(amount("ReceiptReversal"));
-                cells.put(cell(function + "Expense" + line), cost);
+                    cost = cost.add(value("ReceiptReversal"));
+                cells.put(function + "Expense" + line, cost);
                 total = total.add(cost);
             }
-            cells.put(cell("Expense" + line), total);
+            cells.put("Expense" + line, total);
         }
         for (String function : functions())
-            cells.put(cell(function + "ExpenseTotal"), Rules.sum(this::value, function + "ExpenseLines"));
-        cells.put(cell("OperatingExpenses"), Rules.sum(this::value, "ExpenseLinesDetail"));
-        boolean sameEntity = amount("IncomeSameEntity").signum() != 0;
-        var remittance = amount("CategoryTotalMerchantRemittance");
-        cells.put(cell("OtherExpenses"), amount("CategoryTotalOtherExpenses")
-                                                 .add(amount("CategoryTotalTransferOut"))
-                                                 .subtract(amount("RevenueTransferIn")));
-        cells.put(cell("Donations"),
-                  amount("CategoryTotalDonations").add(sameEntity ? BigDecimal.ZERO : remittance));
-        cells.put(cell("TransfersOut"), amount("CategoryTotalKingdomTransfers"));
-        cells.put(cell("OtherRemittances"), amount("CategoryTotalOtherTransfers")
-                                                    .add(amount("CategoryTotalCorporateTransfers"))
-                                                    .add(sameEntity ? remittance : BigDecimal.ZERO));
+            cells.put(function + "ExpenseTotal", Rules.sum(this::value, function + "ExpenseLines"));
+        cells.put("OperatingExpenses", Rules.sum(this::value, "ExpenseLinesDetail"));
+        boolean sameEntity = value("IncomeSameEntity").signum() != 0;
+        var remittance = value("CategoryTotalMerchantRemittance");
+        cells.put("OtherExpenses", value("CategoryTotalOtherExpenses")
+                                           .add(value("CategoryTotalTransferOut"))
+                                           .subtract(value("RevenueTransferIn")));
+        cells.put("Donations",
+                  value("CategoryTotalDonations").add(sameEntity ? BigDecimal.ZERO : remittance));
+        cells.put("TransfersOut", value("CategoryTotalKingdomTransfers"));
+        cells.put("OtherRemittances", value("CategoryTotalOtherTransfers")
+                                              .add(value("CategoryTotalCorporateTransfers"))
+                                              .add(sameEntity ? remittance : BigDecimal.ZERO));
     }
 
     /**
      * Builds balance and income lines before passing the completed details to the net worth
      * and reconciliation rules.
      *
-     * @param source numeric schedule reader keyed by sheet-qualified address
+     * @param source numeric schedule reader keyed by accounting field name
      * @return statement lines, totals and reconciliation differences
      * @see Rules#calculate
      */
@@ -210,8 +199,8 @@ final class Statements
         {
             var total = BigDecimal.ZERO;
             for (String function : functions())
-                total = total.add(s.amount("Category" + function + category));
-            s.cells.put(cell("CategoryTotal" + category), total);
+                total = total.add(s.value("Category" + function + category));
+            s.cells.put("CategoryTotal" + category, total);
         }
         s.revenue();
         s.expenses();

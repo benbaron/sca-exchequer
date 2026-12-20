@@ -23,7 +23,8 @@ public final class WorkbookNames
      */
     private static void bind(String name, String address)
     {
-        if (groups.containsKey(name) || addresses.putIfAbsent(name, address) != null || names.putIfAbsent(address, name) != null)
+        if (groups.containsKey(name) || addresses.putIfAbsent(name, address) != null ||
+            names.putIfAbsent(address, name) != null)
             throw new IllegalStateException("Duplicate binding " + name + " " + address);
     }
 
@@ -51,7 +52,7 @@ public final class WorkbookNames
         for (int r = first; r <= last; r++)
         {
             bind(name + "_" + (r - first + 1), column + r);
-            members.add(column + r);
+            members.add(name + "_" + (r - first + 1));
         }
         registerRange(name, List.copyOf(members));
     }
@@ -63,16 +64,18 @@ public final class WorkbookNames
      */
     private static void group(String name, String prefix, String fields)
     {
-        registerRange(name, Arrays.stream(fields.split(" ")).map(f -> cell(prefix + f)).toList());
+        registerRange(name, Arrays.stream(fields.split(" ")).map(f -> prefix + f).toList());
     }
 
     /**
      * Prevents a later declaration from silently replacing an existing range.
      * @param name unique range name
-     * @param members ordered addresses
+     * @param members ordered symbolic fields
      */
     private static void registerRange(String name, List<String> members)
     {
+        if (!addresses.keySet().containsAll(members))
+            throw new IllegalStateException("Undefined field in " + name);
         if (addresses.containsKey(name) || groups.putIfAbsent(name, members) != null)
             throw new IllegalStateException("Duplicate range " + name);
     }
@@ -96,6 +99,18 @@ public final class WorkbookNames
      * @throws IllegalArgumentException if the range is unknown
      */
     public static List<String> range(String name)
+    {
+        return fields(name).stream().map(WorkbookNames::cell).toList();
+    }
+
+    /**
+     * Provides ordered symbolic keys for calculations, independent of worksheet addresses.
+     * @param name case-insensitive range name
+     * @return immutable list of member names
+     * @throws IllegalArgumentException if the range is unknown
+     * @see #range
+     */
+    public static List<String> fields(String name)
     {
         var result = groups.get(name);
         if (result == null)
@@ -145,16 +160,16 @@ public final class WorkbookNames
     }
 
     private static final String ASSETS =
-            "Cash InterestBearingCash Receivables Inventory Regalia DepreciableEquipment " +
-            "AccumulatedDepreciation PrepaidExpenses OtherAssets";
+            "Cash InterestBearingCash Receivables Inventory Regalia DepreciableEquipment "
+            + "AccumulatedDepreciation PrepaidExpenses OtherAssets";
     private static final String DEBTS = "NewsletterLiability DeferredRevenue Payables OtherLiabilities";
     private static final String PENDING = "OutstandingPayments PendingChecks PendingCash";
     private static final String REVENUES =
-            "Fundraising ExternalFundraising Donations Demonstrations Events KingdomTransfers " +
-            "OtherTransfers Interest InventorySales OtherSales Newsletter Advertising OtherIncome";
+            "Fundraising ExternalFundraising Donations Demonstrations Events KingdomTransfers "
+            + "OtherTransfers Interest InventorySales OtherSales Newsletter Advertising OtherIncome";
     private static final String COSTS =
-            "Advertising BadDebt BankFees Depreciation EquipmentRental Honoraria Food Supplies Insurance " +
-            "Occupancy Postage Printing AssetDisposals Telephone Travel";
+            "Advertising BadDebt BankFees Depreciation EquipmentRental Honoraria Food Supplies Insurance "
+            + "Occupancy Postage Printing AssetDisposals Telephone Travel";
     private static final List<String> COST_LINES = List.of(COSTS.split(" "));
     private static final String EXPENSES =
             "OperatingExpenses OtherExpenses Donations TransfersOut OtherRemittances";
@@ -162,20 +177,22 @@ public final class WorkbookNames
     private static final List<String> FUNCTIONS = List.of("Administration", "Activity", "Fundraising");
 
     private static final String[] EXPENSE_CATEGORIES =
-            ("Advertising BankFees MerchantFees MerchantRemittance Advance EquipmentRental Honoraria Food " +
-             "Supplies Equipment Inventory Insurance Occupancy SecurityDeposit Postage Printing Telephone " +
-             "Travel Donations KingdomTransfers OtherTransfers CorporateTransfers TaxRemitted " +
-             "OtherExpenses EventRefunds AdvertisingMaterials BadDebt TransferOut None").split(" ");
+            ("Advertising BankFees MerchantFees MerchantRemittance Advance EquipmentRental Honoraria Food "
+             + "Supplies Equipment Inventory Insurance Occupancy SecurityDeposit Postage Printing Telephone "
+             + "Travel Donations KingdomTransfers OtherTransfers CorporateTransfers TaxRemitted "
+             + "OtherExpenses EventRefunds AdvertisingMaterials BadDebt TransferOut None")
+                    .split(" ");
     private static final String[] REVENUE_CATEGORIES =
-            ("Events Donations Demonstrations AdvanceReturned Interest AssetSales InventorySales " +
-             "DepositReturned OtherSales InternalFundraising ExternalFundraising OtherIncome " +
-             "KingdomTransfers OtherTransfers TaxCollected DebtRecovery StaleChecks Newsletter Advertising " +
-             "TransferIn None").split(" ");
+            ("Events Donations Demonstrations AdvanceReturned Interest AssetSales InventorySales "
+             + "DepositReturned OtherSales InternalFundraising ExternalFundraising OtherIncome "
+             + "KingdomTransfers OtherTransfers TaxCollected DebtRecovery StaleChecks Newsletter Advertising "
+             + "TransferIn None")
+                    .split(" ");
     private static final String[] ASSET_FIELDS =
-            ("OpeningDepreciation ClosingDepreciation AdministrationDepreciation ActivityDepreciation " +
-             "FundraisingDepreciation OpeningInventory OpeningRegalia OpeningFiveYear OpeningSevenYear " +
-             "ClosingInventory ClosingRegalia ClosingFiveYear ClosingSevenYear InventorySold RegaliaSold " +
-             "FiveYearSold SevenYearSold AdministrationDisposals ActivityDisposals FundraisingDisposals")
+            ("OpeningDepreciation ClosingDepreciation AdministrationDepreciation ActivityDepreciation "
+             + "FundraisingDepreciation OpeningInventory OpeningRegalia OpeningFiveYear OpeningSevenYear "
+             + "ClosingInventory ClosingRegalia ClosingFiveYear ClosingSevenYear InventorySold RegaliaSold "
+             + "FiveYearSold SevenYearSold AdministrationDisposals ActivityDisposals FundraisingDisposals")
                     .split(" ");
     private static final String[] MONTHS =
             "Opening January February March April May June July August September October November December"
@@ -195,7 +212,7 @@ public final class WorkbookNames
         for (int n = 0; n < 3; n++)
         {
             String p = PERIODS.get(n), col = "BalanceStmt!"
-                                         + "HIJ".charAt(n);
+                                             + "HIJ".charAt(n);
             rows(col, 8, p, PENDING + " NonInterestCash CashSubtotal");
             rows(col, 15, p, ASSETS + " TotalAssets");
             rows(col, 27, p, DEBTS + " TotalLiabilities");

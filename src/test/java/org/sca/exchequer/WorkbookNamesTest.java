@@ -23,6 +23,7 @@ class WorkbookNamesTest
         {
             assertFalse(bindings().containsKey(group));
             var members = range(group);
+            assertEquals(fields(group), members.stream().map(WorkbookNames::name).toList());
             assertFalse(members.isEmpty());
             assertEquals(members.size(), new HashSet<>(members).size(), group);
             for (String member : members)
@@ -33,6 +34,8 @@ class WorkbookNamesTest
     /** Checks one-based names at both ends of the ledger and the asset subtotal boundary. */
     @Test void boundaries()
     {
+        assertEquals("ClosingCash", fields("ClosingAssets").getFirst());
+        assertEquals("ClosingOtherAssets", fields("ClosingAssets").getLast());
         assertEquals("Ledger!D9", cell("LedgerIssueDate_1"));
         assertEquals("Ledger!D608", cell("LedgerIssueDate_600"));
         assertThrows(IllegalArgumentException.class, () -> cell("LedgerIssueDate_601"));
@@ -69,9 +72,10 @@ class WorkbookNamesTest
         assertTrue(Main.normalize(named));
         assertFalse(Main.normalize(legacy));
         assertEquals(legacy, named);
+        assertEquals("2026", named.getProperty("ReportingYear"));
         var report = BankReport.read(named::getProperty);
-        for (String address : report.cells().keySet())
-            assertEquals(address, cell(name(address)));
-        assertEquals(63, report.cells().get(cell("ClosingCash")).intValueExact());
+        for (String field : report.cells().keySet())
+            assertEquals(field, name(cell(field)));
+        assertEquals(63, report.cells().get("ClosingCash").intValueExact());
     }
 }

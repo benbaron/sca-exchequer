@@ -133,7 +133,7 @@ final class Outstanding
                 continue;
             // Ledger HR does not test reversal eligibility X. Flag ambiguous cases for review.
             if (item.reversed() != null && !item.reversed().isAfter(cutoff))
-                throw new IllegalArgumentException("Review uncleared reversal at Ledger!Q" +
+                throw new IllegalArgumentException("Review uncleared reversal for ledger row " +
                                                    movement.sourceRow());
             selected.add(movement);
             var old = totals.get(item.kind());

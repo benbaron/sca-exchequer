@@ -36,7 +36,12 @@ ledger starts at row nine.
 The Java API exposes `WorkbookNames.cell("ClosingCash")` for the address,
 `WorkbookNames.name("BalanceStmt!I15")` for the reverse mapping and
 `WorkbookNames.range("ClosingAssets")` for the ordered list of addresses.
-The original worksheet addresses remain the keys at the workbook boundary.
+The calculation models read and return symbolic keys. For example,
+`result.get("NetIncome")` retrieves the amount directly. To sum a range, Java
+iterates `WorkbookNames.fields("ClosingAssets")`, whose members include
+`ClosingCash` and `ClosingReceivables`. Only workbook adapters and catalog tools
+need to translate those keys into coordinates. Diagnostics use symbolic names
+even when the input file uses coordinates.
 The catalog commands `lookup`, `family` and `role` resolve a name before reading
 the original catalog. For example, the reconciliation lookup still displays
 `BalanceStmt!J37` and `=ROUND(J35-J36,2)`. The Java mapping does not add names
