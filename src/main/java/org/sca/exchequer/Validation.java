@@ -75,6 +75,7 @@ final class Validation
         audit.opening();
         audit.ledger();
         audit.run("Payments", () -> new Registers(audit.input).payments(false).warnings());
+        audit.run("OpenItems", () -> AssetReport.openItems(source).warnings());
         audit.run("Inventory", () -> AssetReport.inventoryRegister(source).warnings());
         audit.run("Supplies", () -> new Registers(audit.input).supplies().warnings());
         if (!audit.run("Report", () -> Schedules.report(source).warnings()))

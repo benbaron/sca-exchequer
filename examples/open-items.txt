@@ -1,0 +1,83 @@
+ReportingYear=2026
+ReportingQuarter=3
+DeferredDetail_1=10
+PayableDetail_1=10
+OtherLiabilityDetail_1=5
+OtherLiabilitySettlement_1=5
+CurrentTiming=Now
+FutureTiming=Future
+PreviousTiming=Previous
+RevenueLabelTaxCollected=Tax
+
+# Receive a deposit for a future event and recognize an earlier deposit.
+LedgerIssueDate_1=2026-09-01
+LedgerBankTiming_1=Now
+LedgerRecognitionTiming_1=Future
+Split1Revenue_1=Event
+Split1Amount_1=50
+LedgerIssueDate_2=2026-09-02
+LedgerBankTiming_2=Previous
+LedgerRecognitionTiming_2=Now
+Split1Revenue_2=Event
+Split1Amount_2=10
+
+# Incur a new unpaid bill and pay a prior bill.
+LedgerIssueDate_3=2026-09-03
+LedgerBankTiming_3=Future
+LedgerRecognitionTiming_3=Now
+Split1Expense_3=Rent
+Split1Amount_3=20
+LedgerIssueDate_4=2026-09-04
+LedgerBankTiming_4=Now
+LedgerRecognitionTiming_4=Previous
+Split1Expense_4=Rent
+Split1Amount_4=10
+
+# Settle the linked obligation and collect tax.
+LedgerIssueDate_5=2026-09-05
+LedgerBankTiming_5=Now
+LedgerRecognitionTiming_5=Previous
+Split1Expense_5=Settlement
+Split1Amount_5=5
+LedgerIssueDate_6=2026-09-30
+LedgerBankTiming_6=Now
+LedgerRecognitionTiming_6=Now
+Split1Revenue_6=Tax
+Split1Amount_6=3
+
+# Link opening items to the settling transactions.
+DeferredSettlement_1=2
+DeferredParty_1=Example household
+DeferredReason_1=Prior booking
+DeferredYear_1=2025
+PayableSettlement_1=4
+PayableParty_1=Example venue
+PayableReason_1=December rent
+PayableYear_1=2025
+OtherLiabilityReason_1=Prior obligation
+OtherLiabilityYear_1=2025
+LedgerNotes_1=Advance booking
+LedgerNotes_3=Current rent
+LedgerNotes_6=Sales tax
+ReceivableDetail_1=20
+ReceivableParty_1=Example merchant
+ReceivableReason_1=Card receipts
+ReceivableYear_1=2025
+ReceivableSettlement_1=7
+ReceivableDetail_2=15
+ReceivableParty_2=Example merchant
+ReceivableReason_2=Second batch
+ReceivableYear_2=2025
+ReceivableSettlement_2=7
+LedgerIssueDate_7=2026-06-30
+LedgerBankTiming_7=Now
+LedgerRecognitionTiming_7=Previous
+Split1Revenue_7=Receipt
+Split1Amount_7=25
+PrepaidDetail_1=12
+PrepaidYear_1=2025
+PrepaidReason_1=Future rent
+OtherAssetDetail_1=9
+OtherAssetYear_1=2025
+OtherAssetType_1=Deposit
+OtherAssetReason_1=Key deposit

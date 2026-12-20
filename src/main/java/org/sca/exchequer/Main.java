@@ -166,7 +166,7 @@ public final class Main
             System.out.println(Architecture.lookup(args[1]));
             return;
         }
-        boolean register = Set.of("transactions", "payments", "outstanding", "supplies", "inventory").contains(command);
+        boolean register = Set.of("open-items", "transactions", "payments", "outstanding", "supplies", "inventory").contains(command);
         boolean schedule = register || Set.of("submission", "officers", "validate", "report", "assets", "net-worth", "schedules", "reconcile").contains(command);
         if ((schedule || command.equals("calculate") || command.equals("statements")) && args.length == 2)
         {
@@ -195,6 +195,7 @@ public final class Main
                 var registers = new Registers(new Schedules(values::getProperty));
                 var result = switch (command)
                 {
+                    case "open-items" -> AssetReport.openItems(values::getProperty);
                     case "supplies" -> registers.supplies();
                     case "inventory" -> AssetReport.inventoryRegister(values::getProperty);
                     case "transactions" -> registers.transactions();
@@ -244,7 +245,7 @@ public final class Main
             (command.equals("lookup") ? args.length != 2 : args.length > 1))
         {
             throw new IllegalArgumentException(
-                    "Use names, ranges, range NAME, submission FILE, officers FILE, validate FILE, supplies FILE, inventory FILE, transactions FILE, payments FILE, outstanding FILE, report FILE, assets FILE, net-worth FILE, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
+                    "Use names, ranges, range NAME, open-items FILE, submission FILE, officers FILE, validate FILE, supplies FILE, inventory FILE, transactions FILE, payments FILE, outstanding FILE, report FILE, assets FILE, net-worth FILE, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
                     + "CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules "
                     + "FILE, statements FILE or calculate FILE");
         }

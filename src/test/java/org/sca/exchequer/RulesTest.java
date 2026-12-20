@@ -98,6 +98,12 @@ public class RulesTest
                 String raw = source.apply(field);
                 return raw == null || raw.isBlank() ? BigDecimal.ZERO : new BigDecimal(raw);
             }).forEach((field, value) -> check(value.compareTo(read.apply(field)) == 0, field));
+            var openItems = AssetReport.openItems(source);
+            openItems.amounts().forEach((field, value) ->
+            {
+                if (!field.endsWith("OpenDifference"))
+                    check(value.compareTo(read.apply(field)) == 0, field);
+            });
             var registers = new Registers(new Schedules(source));
             AssetReport.inventoryRegister(source).amounts().forEach((field, amount) ->
                     check(amount.compareTo(read.apply(field)) == 0, field));

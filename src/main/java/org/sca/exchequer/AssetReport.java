@@ -129,15 +129,34 @@ final class AssetReport
         }
     }
 
+    /** Collects the three liability controls independently of cash and newsletter balances. */
+    private void liabilityActivity()
+    {
+        rollForward("DeferredRevenue", "Deferred");
+        rollForward("Payables", "Payable");
+        rollForward("OtherLiabilities", "OtherLiability");
+    }
+
+    /**
+     * Uses the statement posting rules and cutoff to produce item-level support schedules.
+     * @param source named opening items, ledger classifications and settlement links
+     * @return detail, control totals and review findings
+     */
+    static Registers.Result openItems(Function<String, String> source)
+    {
+        var report = new AssetReport(source, true);
+        report.ledger(false);
+        report.liabilityActivity();
+        return OpenItems.calculate(report.input, report.out, report.warnings);
+    }
+
     /**
      * Rolls opening obligations forward and adds separately supplied newsletter balances.
      * Only ChangeNewsletterLiability retains sub-cent precision before net worth is rounded.
      */
     private void liabilities()
     {
-        rollForward("DeferredRevenue", "Deferred");
-        rollForward("Payables", "Payable");
-        rollForward("OtherLiabilities", "OtherLiability");
+        liabilityActivity();
         for (String opening : fields("OpeningLiabilities"))
         {
             String line = opening.substring("Opening".length());

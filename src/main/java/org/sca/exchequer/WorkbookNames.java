@@ -211,6 +211,7 @@ public final class WorkbookNames
         holdings();
         assetSources();
         liabilitySources();
+        openItems();
     }
 
     /** Binds the eight entry sections and their calculated subtotals. */
@@ -501,13 +502,38 @@ public final class WorkbookNames
         }
     }
 
+    /** Maps each opening item and the corresponding remaining balance in the support tables. */
+    private static void openItems()
+    {
+        series("LedgerSettlement", "Ledger!P", FIRST_LEDGER_ROW, 608);
+        openItem("Receivable", "AssetDetails!", 14, 23, "AL");
+        openItem("Prepaid", "AssetDetails!", 31, 51, "CB");
+        openItem("OtherAsset", "AssetDetails!", 59, 66, "CP");
+        openItem("Deferred", "LiabilityDetails!", 12, 30, "DI");
+        openItem("Payable", "LiabilityDetails!", 38, 47, "DY");
+        openItem("OtherLiability", "LiabilityDetails!", 54, 62, "EO");
+    }
+
+    /**
+     * Associates one opening range with its consolidated support amounts.
+     * @param prefix schedule field prefix
+     * @param sheet opening worksheet qualifier
+     * @param first first opening position
+     * @param last last opening position
+     * @param column support table amount column
+     */
+    private static void openItem(String prefix, String sheet, int first, int last, String column)
+    {
+        for (String pair : List.of("B Party", "C Year", "D Reason", "E Type", "F Budget",
+                                   "H Detail", "I Settlement", "J Remaining"))
+            series(prefix + pair.substring(2), sheet + pair.charAt(0), first, last);
+        bind(prefix + "OpenTotal", "WorkbookTables!" + column + 9);
+        series(prefix + "OpenAmount", "WorkbookTables!" + column, 13, 1012);
+    }
+
     /** Connects opening obligations and ledger activity to the liability schedule. */
     private static void liabilitySources()
     {
-        series("DeferredDetail", "LiabilityDetails!H", 12, 30);
-        series("PayableDetail", "LiabilityDetails!H", 38, 47);
-        series("OtherLiabilityDetail", "LiabilityDetails!H", 54, 62);
-        series("OtherLiabilitySettlement", "LiabilityDetails!I", 54, 62);
         series("LedgerCardMerchant", "Ledger!O", FIRST_LEDGER_ROW, 608);
         series("DeferredActivity", "Ledger!PL", FIRST_LEDGER_ROW, 608);
         series("PayableActivity", "Ledger!PN", FIRST_LEDGER_ROW, 608);
@@ -517,9 +543,6 @@ public final class WorkbookNames
     /** Binds opening detail, timing, item quantities and per-transaction asset changes. */
     private static void assetSources()
     {
-        series("ReceivableDetail", "AssetDetails!H", 14, 23);
-        series("PrepaidDetail", "AssetDetails!H", 31, 51);
-        series("OtherAssetDetail", "AssetDetails!H", 59, 66);
         bind("PreviousTiming", "Summary!AE27");
         series("LedgerParty", "Ledger!G", FIRST_LEDGER_ROW, 608);
         series("ReceivableActivity", "Ledger!PK", FIRST_LEDGER_ROW, 608);
