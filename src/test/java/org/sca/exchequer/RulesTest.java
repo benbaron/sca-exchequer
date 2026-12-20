@@ -41,7 +41,7 @@ public class RulesTest {
                 }
                 return new BigDecimal(cell.getRawValue());
             };
-            var actual=Schedules.calculate(key -> {
+            java.util.function.Function<String,String> source = key -> {
                 var ref=new CellReference(key);
                 var row=wb.getSheet(ref.getSheetName()).getRow(ref.getRow());
                 var cell=row==null ? null : row.getCell(ref.getCol());
@@ -50,7 +50,20 @@ public class RulesTest {
                     ? cell.getCachedFormulaResultType() : cell.getCellType();
                 return type==org.apache.poi.ss.usermodel.CellType.STRING
                     ? cell.getStringCellValue() : cell.getRawValue();
-            });
+            };
+            var actual=Schedules.calculate(source);
+            if (Boolean.getBoolean("scenario")) {
+                var error=org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                        () -> Schedules.reconcile(source));
+                check(error.getMessage().contains("Ledger!E103"),error.getMessage());
+                var simulated=Schedules.reconcile(key -> key.equals("Ledger!E103") ? "" : source.apply(key));
+                check(simulated.get("Outstanding!P43").intValueExact()==103,"third outstanding item");
+                check(simulated.get("BalanceStmt!J37").signum()==0,"reconciliation");
+                check(simulated.get("IncomeStmt!H45").compareTo(actual.get("IncomeStmt!H45"))==0,"income");
+                check(simulated.get("BalanceStmt!I8").subtract(actual.get("BalanceStmt!I8"))
+                        .compareTo(read.apply("Ledger!C103"))==0,"cash difference");
+                System.out.println("In-memory outstanding scenario passed");
+            }
             actual.forEach((k,v)->check(v.compareTo(read.apply(k))==0,k));
             System.out.println(actual.size()+" cached outputs matched, blank amounts normalized: "+blanks+"");
         }

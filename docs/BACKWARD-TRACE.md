@@ -49,3 +49,19 @@ python3 tools/outstanding_scenario.py "$WORKBOOK" --blank-row 103
 The tracer reads A1 references and rectangular ranges. It leaves ranges collapsed. Use --via to verify each chosen predecessor and descend into a specific member. It shows potential dependencies, including inactive branches and address-building references. It resolves simple INDIRECT concatenations using saved values. Named ranges, complex dynamic expressions and OFFSET require further review. It does not evaluate Excel formulas. Tests check both paths including the skipped ledger rows.
 
 The scenario independently sums eligible signed amounts, treating one date as blank in memory. It keeps other statement lines at saved values and propagates only the change in outstanding payments. It assumes the reference template, Excel 1900 dates, valid other dates, standard labels and dates within the ledger year for opening settlements. Inspect the selected rows before relying on results. This is a sensitivity test, not a full workbook recalculation or evidence that a payment actually cleared. Confirm bank evidence before changing any entry.
+
+## Interpreting the surrounding text
+
+With --workbook the tracer attaches the source addresses of relevant header labels. The anchors are specific to these tables in revision 2026-03. Read Ledger rows 6–7 together. K means bank timing and M means budget timing. E identifies a statement date here, while E in the opening register identifies an instrument. The same column letter can have different meanings across forms.
+
+Outstanding B4:B6 and C8:C9 establish prior-year provenance and sign. B37 introduces the current ledger section. K14:K33 are signed opening inputs. K41:K325 are computed amounts. AF53:AF55 and AG51:AJ52 explain how the bridge works. For each category use opening less resolved opening items plus newly outstanding amounts. Date reversed takes priority over date cleared for opening items. A reversed opening payment also feeds AH57 and a reversed receipt feeds AH60.
+
+| Evidence | Opening / current classification | Summary destination | Balance statement |
+|---|---|---|---|
+| Negative amount | P / O, outgoing | G/H13 | H/I8 |
+| Positive with reference | Q / R, checks or transfers | G/H14, B14 says cash | H/I9, checks |
+| Positive without reference | R / S, cash | G/H15, B15 says checks | H/I10, cash |
+
+Use Outstanding AF54:AF55, the reference predicates and BalanceStmt C9:C10 to name the business categories. Preserve the actual Summary links. Review Summary captions against an official template before changing published forms.
+
+The Java model uses actual calendar cutoffs for clearing, including later-year dates. It treats a present instrument reference as an identifier. The workbook tests numeric zero for current references and uses month-only comparisons in places. An uncleared current reversal through cutoff requires review because HR omits X. The adapter refuses register overflow. Early statement dates produce a separate FU warning. These are explicit boundaries of the modeled workflow.

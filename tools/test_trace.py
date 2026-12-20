@@ -31,6 +31,10 @@ class BackwardTraceTest(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv('WORKBOOK'),'private workbook optional')
     def test_dynamic(self):
+        self.assertIn("Date Shows",self.trace.context("Ledger!E103"))
+        self.assertIn("Undeposited Checks",self.trace.context("Outstanding!AJ54"))
+        self.assertIn("Cash",self.trace.context("Summary!H14"))
+        self.assertIn("Checks",self.trace.context("BalanceStmt!I9"))
         links=' '.join('HS'+str(r) for r in range(76,103))
         self.verify(('Outstanding','Q42'),('Ledger',links+' HR103 U103 E103'))
         self.verify(('Outstanding','K42 AC42'),('Ledger','C76 AO76 AH76'))

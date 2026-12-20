@@ -132,7 +132,39 @@ class Trace:
             notes.append('unresolved dynamic target')
         return edges,notes
 
+    def context(self,key):
+        """Read labels from the same table, never from adjacent transaction records."""
+        if not self.book or ':' in key:
+            return ''
+        sheet,cell=key.split('!')
+        c,r=split(cell)
+        anchors=[]
+        if sheet=='Ledger' and 9<=r<=608 and column(c)<=column('DM'):
+            anchors=[c+'6',c+'7']
+        elif sheet=='Outstanding':
+            if 14<=r<=33 and column(c)<=13:
+                anchors=['B4',c+'12',c+'13']
+            elif 41<=r<=325 and column(c)<=13:
+                anchors=['B37',c+'39',c+'40']
+            elif 53<=r<=55 and c in ('AG','AH','AI','AJ'):
+                anchors=['AF'+str(r),c+'51',c+'52']
+        elif sheet=='Summary' and c in 'GHI' and 13<=r<=15:
+            anchors=['B'+str(r)]
+        elif sheet=='BalanceStmt' and c in 'HIJ' and 8<=r<=10:
+            anchors=['C'+str(r)]
+        labels=[]
+        for anchor in anchors:
+            value=self.book.read(sheet+'!'+anchor)[0]
+            if value:
+                labels.append(anchor+'='+' '.join(value.split()))
+        return ' | '.join(labels)
+
     def label(self,key):
+        label=self.description(key)
+        context=self.context(key)
+        return label+(' ['+context+']' if context else '')
+
+    def description(self,key):
         if ':' in key:
             return 'range (select a member to descend)'
         if key in self.formulas:

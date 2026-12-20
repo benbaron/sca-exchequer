@@ -8,13 +8,13 @@ Use JDK 21 and Maven 3.9. From this folder run
 
 ```sh
 mvn package
-java -jar target/sca-exchequer-0.5.0.jar summary
-java -jar target/sca-exchequer-0.5.0.jar lookup 'Ledger!U10'
-java -jar target/sca-exchequer-0.5.0.jar role 'Ledger!FP103'
-java -jar target/sca-exchequer-0.5.0.jar errors
-java -jar target/sca-exchequer-0.5.0.jar calculate examples/synthetic.txt
-java -jar target/sca-exchequer-0.5.0.jar statements examples/statements.txt
-java -jar target/sca-exchequer-0.5.0.jar schedules examples/schedules.txt
+java -jar target/sca-exchequer-0.6.0.jar summary
+java -jar target/sca-exchequer-0.6.0.jar lookup 'Ledger!U10'
+java -jar target/sca-exchequer-0.6.0.jar role 'Ledger!FP103'
+java -jar target/sca-exchequer-0.6.0.jar errors
+java -jar target/sca-exchequer-0.6.0.jar calculate examples/synthetic.txt
+java -jar target/sca-exchequer-0.6.0.jar statements examples/statements.txt
+java -jar target/sca-exchequer-0.6.0.jar schedules examples/schedules.txt
 ```
 
 The JAR runs with Java alone. The catalog holds 736,705 expanded formula texts from 19 sheets. Notes is the twentieth sheet and contains no formulas. The errors command lists seven explicit broken references. It does not evaluate formulas or detect propagated errors.
@@ -64,11 +64,19 @@ See [Cell inventory](docs/CELL-INVENTORY.md) for the role lookup, classification
 See [formula semantics and Jakarta ownership](docs/FORMULA-SEMANTICS.md). The family command returns the representative formula address, role and member rows. The clearing command is a read-only decision example taking issue date, clearing date (or an empty string) and cutoff.
 
 ```sh
-java -jar target/sca-exchequer-0.5.0.jar family 'Ledger!FP103'
-java -jar target/sca-exchequer-0.5.0.jar clearing 2026-09-29 2026-10-02 2026-09-30
-java -jar target/sca-exchequer-0.5.0.jar clearing 2026-09-29 2026-10-02 2026-12-31
+java -jar target/sca-exchequer-0.6.0.jar family 'Ledger!FP103'
+java -jar target/sca-exchequer-0.6.0.jar clearing 2026-09-29 2026-10-02 2026-09-30
+java -jar target/sca-exchequer-0.6.0.jar clearing 2026-09-29 2026-10-02 2026-12-31
 ```
 
 ## Start at a calculated destination
 
 [Backward calculation traces](docs/BACKWARD-TRACE.md) follow the two branches of the reconciliation difference to the original transaction fields. Run `python3 tools/backtrace.py 'BalanceStmt!J37' --depth 3` without Excel. A private workbook enables additional evidence for INDIRECT and visible input cells.
+
+## Outstanding payments and deposits (0.6.0)
+
+Run `java -jar target/sca-exchequer-0.6.0.jar reconcile examples/reconcile.txt`. The September report includes an outgoing 15 that clears in October. Bank 150 less outstanding 15 gives cash 135 and a zero discrepancy. This is statement reconciliation, not automatic bank matching.
+
+Start from the schedules format. Replace Summary G/H13–15 and Outstanding AH57/AH60 with opening items (Outstanding rows 14–33, K signed amount, E reference, F statement date, L reversal date) and Ledger K bank timing, E clearing date and F reference. Supply Summary Y35, AB43 and AB42 for internal transfers and bad debt. Use ISO dates or whole Excel date serials. See [the trace and label conflict](docs/BACKWARD-TRACE.md).
+
+With the original private fixture, add `-Dscenario=true` to the private Maven test. This optional test checks that invalid E103 is identified, then simulates only that input as blank and checks the resulting register and statements. The original workbook remains unchanged.
