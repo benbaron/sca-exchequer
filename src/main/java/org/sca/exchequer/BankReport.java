@@ -112,7 +112,49 @@ final class BankReport {
         }
         cells.put("BalanceStmt!V19",closing);
         cells.put("BalanceStmt!X19",total);
+        adapter.classify(cells);
         return new Report(Collections.unmodifiableMap(cells),List.copyOf(adapter.warnings));
+    }
+
+    private void classify(Map<String,BigDecimal> cells) {
+        String no=text("Summary!AH17"), yes=text("Summary!AH16");
+        var categories=new ArrayList<String>();
+        for (int n=0;n<10;n++) categories.add(text("Accounts!B"+(14+15*n)));
+        if (no.isEmpty() && yes.isEmpty() && categories.stream().allMatch(String::isEmpty)
+                && text("Summary!G28").isEmpty()) return;
+        if (no.isBlank() || yes.isBlank() || no.equalsIgnoreCase(yes))
+            throw new IllegalArgumentException("Supply distinct labels in Summary!AH17 and Summary!AH16");
+
+        String b="BalanceStmt!";
+        for (String col:List.of("P","Q"))
+            for (int row=10;row<=11;row++) cells.put(b+col+row,BigDecimal.ZERO);
+        for (int n=0;n<10;n++) {
+            int row=9+n;
+            var opening=n==9 ? amount("Summary!G28",false) : cells.get("Accounts!E"+(9+15*n));
+            if (opening==null) continue;
+            var closing=cells.get(b+"V"+row);
+            if (n<9) cells.put("Summary!G"+(19+n),opening);
+            cells.put(b+"U"+row,opening);
+            cells.merge(b+"U19",opening,BigDecimal::add);
+            if (opening.signum()==0 && closing.signum()==0) continue;
+            String label=categories.get(n);
+            int group;
+            if (label.equalsIgnoreCase(no)) group=10;
+            else if (label.equalsIgnoreCase(yes)) group=11;
+            else throw new IllegalArgumentException("Unmapped classification at Accounts!B"+(14+15*n));
+            cells.merge(b+"P"+group,opening,BigDecimal::add);
+            cells.merge(b+"Q"+group,closing,BigDecimal::add);
+        }
+        for (String col:List.of("P","Q"))
+            cells.put(b+col+12,cells.get(b+col+10).add(cells.get(b+col+11)));
+        for (int group=10;group<=11;group++) {
+            int row=group==10 ? 11 : 16;
+            var opening=cells.get(b+"P"+group);
+            var closing=cells.get(b+"Q"+group);
+            cells.put(b+"H"+row,opening);
+            cells.put(b+"I"+row,closing);
+            cells.put(b+"J"+row,Rules.round(closing.subtract(opening)));
+        }
     }
 
     private void writeUndeposited(Account account, Map<String,BigDecimal> cells) {

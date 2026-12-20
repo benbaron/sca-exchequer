@@ -92,3 +92,13 @@ For bank one read X12 for the quarter-end difference and X13 for any difference 
 The bank command also prints BalanceStmt!V, X and Z for active banks in rows 9–17 and the net difference in X19. Check each Z flag even when X19 is zero.
 
 For undeposited funds, set `Summary!B28` to the account name used in Outstanding J and Ledger J. The bank command calculates Accounts rows 143–147 without monthly statement inputs. BalanceStmt!V19 includes V18 from the separate template literal `Accounts!X145` (defaults to zero). See [the formula trace](docs/BANK-RECONCILIATION.md#undeposited-funds).
+
+To include [cash categories](docs/BANK-RECONCILIATION.md#cash-categories) in the bank command, add the following lines to a copy of `examples/bank.txt`.
+
+```properties
+Summary!AH17=No
+Summary!AH16=Yes
+Accounts!B14=No
+```
+
+Supply the interest flag for each bank with a nonzero opening or closing statement balance, advancing 15 rows per slot. For undeposited funds use Summary!G28 for opening (defaults to zero) and Accounts!B149 for the flag. Without classification inputs, the command continues to produce the reconciliation alone.
