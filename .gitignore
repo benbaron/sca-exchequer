@@ -29,3 +29,5 @@ target/
 *.xlsm
 private/
 *.properties
+
+__pycache__/

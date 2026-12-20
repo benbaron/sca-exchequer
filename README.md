@@ -68,3 +68,7 @@ java -jar target/sca-exchequer-0.5.0.jar family 'Ledger!FP103'
 java -jar target/sca-exchequer-0.5.0.jar clearing 2026-09-29 2026-10-02 2026-09-30
 java -jar target/sca-exchequer-0.5.0.jar clearing 2026-09-29 2026-10-02 2026-12-31
 ```
+
+## Start at a calculated destination
+
+[Backward calculation traces](docs/BACKWARD-TRACE.md) follow the two branches of the reconciliation difference to the original transaction fields. Run `python3 tools/backtrace.py 'BalanceStmt!J37' --depth 3` without Excel. A private workbook enables additional evidence for INDIRECT and visible input cells.
