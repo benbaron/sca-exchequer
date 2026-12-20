@@ -175,7 +175,8 @@ final class BankReport
                 throw new IllegalArgumentException("Missing " + fields("LedgerBankTiming").get(r));
             if (!timing.equalsIgnoreCase(now))
             {
-                if (!timing.equalsIgnoreCase(text("AlternateTiming")) &&
+                if (!timing.equalsIgnoreCase(text("PreviousTiming")) &&
+                    !timing.equalsIgnoreCase(text("AlternateTiming")) &&
                     !timing.equalsIgnoreCase(text("FutureTiming")))
                     throw new IllegalArgumentException("Unrecognized bank timing at " +
                                                        fields("LedgerBankTiming").get(r));

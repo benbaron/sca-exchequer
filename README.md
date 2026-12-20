@@ -172,3 +172,16 @@ classification, Ledger!F for current references and Outstanding!E for opening
 references. Supplying any of the three classification settings enables the
 [full cash calculation](docs/BANK-RECONCILIATION.md#cash-after-outstanding-items)
 and requires all three. The example reports 90 opening, 63 closing and −27 change.
+
+## Liabilities and net worth
+
+Run `java -jar target/sca-exchequer-0.7.0.jar net-worth examples/net-worth.txt`.
+The [net worth trace](docs/NET-WORTH.md) explains the opening obligations,
+ledger timing, linked settlements and rounding. The example opens at 171
+and closes at 163. Check standard error for linked tax split warnings.
+
+## Income and expense reconciliation
+
+Run `java -jar target/sca-exchequer-0.7.0.jar report examples/report.txt`.
+The [calculation trace](docs/INCOME-RECONCILIATION.md) follows the difference
+back to the bank statements, ledger splits and inventory records.

@@ -14,6 +14,9 @@ final class AssetReport
 {
     private final Schedules input;
     private final LocalDate cutoff;
+    private final boolean includeLiabilities;
+    private final List<String> warnings = new ArrayList<>();
+    private final Set<Integer> settlements = new HashSet<>();
     private final Map<String, BigDecimal> out = new LinkedHashMap<>();
     private final Map<Integer, Stock> stock = new HashMap<>();
     private static final List<String> TYPES = List.of("Inventory", "Regalia", "FiveYear", "SevenYear");
@@ -41,10 +44,14 @@ final class AssetReport
     /**
      * Binds the report to one inclusive quarter cutoff.
      * @param source named accounting inputs
+     * @param includeLiabilities whether to calculate obligations alongside assets
      */
-    private AssetReport(Function<String, String> source)
+    private AssetReport(Function<String, String> source, boolean includeLiabilities)
     {
         input = new Schedules(source);
+        this.includeLiabilities = includeLiabilities;
+        if (includeLiabilities)
+            loadSettlements();
         cutoff = YearMonth.of(input.year, input.quarter * 3).atEndOfMonth();
     }
 
@@ -57,11 +64,92 @@ final class AssetReport
      */
     static Map<String, BigDecimal> calculate(Function<String, String> source)
     {
-        var report = new AssetReport(source);
+        var report = new AssetReport(source, false);
         report.ledger();
-        report.inventory();
+        report.inventory(false);
         report.balance();
         return Collections.unmodifiableMap(report.out);
+    }
+
+    /**
+     * Named balances and review messages for the reporting period.
+     * @param amounts asset, liability and net worth lines
+     * @param warnings transactions requiring review before closing
+     */
+    record Balance(Map<String, BigDecimal> amounts, List<String> warnings)
+    {
+    }
+
+    /**
+     * Calculates net worth from the same period and signed splits used for the asset report.
+     * @param source named asset, liability, cash and ledger inputs
+     * @return immutable detail, totals and changes for both sides of the balance statement
+     * @throws IllegalArgumentException if the reporting inputs or settlement identifiers are invalid
+     * @see Rules#netWorth
+     */
+    static Balance netWorth(Function<String, String> source)
+    {
+        return netWorth(source, false);
+    }
+
+    /**
+     * Optionally allocates inventory costs while building the balance statement.
+     * @param source named ledger, cash and opening detail
+     * @param allocate whether the income statement also needs functional expenses
+     * @return balance lines, requested inventory costs and warnings
+     * @see Schedules#report
+     */
+    static Balance netWorth(Function<String, String> source, boolean allocate)
+    {
+        var report = new AssetReport(source, true);
+        report.ledger();
+        report.inventory(allocate);
+        report.balance();
+        report.liabilities();
+        return new Balance(Collections.unmodifiableMap(report.out), List.copyOf(report.warnings));
+    }
+
+    /**
+     * Indexes one-based transaction identifiers settling opening other liabilities.
+     * Repeated references still identify just one transaction.
+     * @throws IllegalArgumentException if an identifier is fractional or outside the ledger
+     */
+    private void loadSettlements()
+    {
+        for (String field : fields("OtherLiabilitySettlement"))
+        {
+            if (input.text(field).isBlank())
+                continue;
+            var id = input.number(field);
+            if (id.stripTrailingZeros().scale() > 0 || id.signum() <= 0 ||
+                id.compareTo(BigDecimal.valueOf(fields("LedgerIssueDate").size())) > 0)
+                throw new IllegalArgumentException("Invalid transaction identifier in " + field);
+            settlements.add(id.intValueExact());
+        }
+    }
+
+    /**
+     * Rolls opening obligations forward and adds separately supplied newsletter balances.
+     * Only ChangeNewsletterLiability retains sub-cent precision before net worth is rounded.
+     */
+    private void liabilities()
+    {
+        rollForward("DeferredRevenue", "Deferred");
+        rollForward("Payables", "Payable");
+        rollForward("OtherLiabilities", "OtherLiability");
+        for (String opening : fields("OpeningLiabilities"))
+        {
+            String line = opening.substring("Opening".length());
+            boolean newsletter = line.equals("NewsletterLiability");
+            for (String period : List.of("Opening", "Closing"))
+            {
+                String key = period + line;
+                out.put(key, newsletter ? input.number(key) : out.get("Summary" + key));
+            }
+            var delta = out.get("Closing" + line).subtract(out.get(opening));
+            out.put("Change" + line, newsletter ? delta : Rules.round(delta));
+        }
+        out.putAll(Rules.netWorth(out::get));
     }
 
     /**
@@ -165,6 +253,11 @@ final class AssetReport
         }
         boolean receipt = net.signum() > 0;
         boolean reversedReceipt = receipt && reversal != null && !offsets.contains(matchKey(index, net.negate()));
+        var deferred = ZERO;
+        var payable = ZERO;
+        var obligations = ZERO;
+        boolean linked = settlements.contains(index + 1);
+        boolean merchant = includeLiabilities && !input.text(fields("LedgerCardMerchant").get(index)).isEmpty();
         var due = ZERO;
         var prepaid = ZERO;
         var other = ZERO;
@@ -174,8 +267,36 @@ final class AssetReport
         {
             boolean advance = is(s.revenue(), "RevenueLabelAdvanceReturned") || is(s.expense(), "ExpenseLabelAdvance");
             boolean deposit = is(s.revenue(), "RevenueLabelDepositReturned") || is(s.expense(), "ExpenseLabelSecurityDeposit");
-            boolean ordinary = !advance && !deposit && !is(s.revenue(), "RevenueLabelTaxCollected")
-                    && !is(s.expense(), "ExpenseLabelTaxRemitted");
+            boolean tax = is(s.revenue(), "RevenueLabelTaxCollected") || is(s.expense(), "ExpenseLabelTaxRemitted");
+            boolean ordinary = !advance && !deposit && !tax;
+            if (includeLiabilities)
+            {
+                if (ordinary && receipt)
+                {
+                    if (is(bank, "PreviousTiming"))
+                        deferred = deferred.subtract(s.value());
+                    else if (is(recognition, "FutureTiming"))
+                        deferred = deferred.add(s.value());
+                }
+                if (ordinary && outgoing && !linked)
+                {
+                    if (is(bank, "FutureTiming") && !merchant)
+                        payable = payable.subtract(s.value());
+                    else if (is(recognition, "PreviousTiming"))
+                        payable = payable.add(s.value());
+                }
+                // The template compares each tax split with the whole transaction before
+                // adding a linked settlement. Preserve that distinction for mixed payments.
+                var taxAmount = tax ? s.value() : ZERO;
+                obligations = obligations.add(taxAmount);
+                if (linked && taxAmount.compareTo(net) != 0)
+                {
+                    obligations = obligations.add(s.value());
+                    if (tax)
+                        warnings.add(fields("OtherLiabilityActivity").get(index) +
+                                " includes a tax split twice under the template settlement rule. Review before closing.");
+                }
+            }
             if (advance)
                 other = other.subtract(s.value());
             if (deposit)
@@ -193,6 +314,12 @@ final class AssetReport
             }
             if (reversal == null || reversal.getYear() != input.year || reversal.isAfter(cutoff))
                 movement(s);
+        }
+        if (includeLiabilities)
+        {
+            out.put(fields("DeferredActivity").get(index), deferred);
+            out.put(fields("PayableActivity").get(index), payable);
+            out.put(fields("OtherLiabilityActivity").get(index), obligations);
         }
         out.put(fields("ReceivableActivity").get(index), due);
         out.put(fields("PrepaidActivity").get(index), prepaid);
@@ -255,8 +382,11 @@ final class AssetReport
         return BigDecimal.valueOf(points, 4);
     }
 
-    /** Values item detail before aggregating each class and subtracting accumulated depreciation. */
-    private void inventory()
+    /**
+     * Values each item and derives statement amounts from the same basis and accumulated rates.
+     * @param allocate whether to include costs of sales, depreciation and released assets
+     */
+    private void inventory(boolean allocate)
     {
         for (int i = 0; i < fields("ItemClass").size(); i++)
         {
@@ -277,9 +407,28 @@ final class AssetReport
                 continue;
             int age = input.year - acquired.getYear();
             var basis = item.cost.signum() == 0 ? opening : item.cost;
-            var closing = remaining(i, item, units, basis);
+            var quantities = valuation(i, item, units, basis);
+            var closing = quantities.closing();
             var prior = depreciation(type, age);
             var current = depreciation(type, age + (input.quarter == 4 ? 1 : 0));
+            if (allocate)
+            {
+                var unexpired = BigDecimal.ONE.subtract(prior);
+                out.put(fields("Asset" + type + "Sold").get(i), quantities.sold().multiply(unexpired));
+                var annualRate = depreciation(type, age + 1).subtract(prior);
+                var charge = Rules.round(closing.multiply(annualRate));
+                var disposal = quantities.removed().multiply(unexpired);
+                if (charge.signum() != 0 || disposal.signum() != 0)
+                {
+                    String functionKey = fields("ItemFunction").get(i);
+                    String functionLabel = input.text(functionKey);
+                    String function = WorkbookNames.functions().stream()
+                            .filter(f -> is(functionLabel, f + "Label")).findFirst()
+                            .orElseThrow(() -> new IllegalArgumentException("Missing or invalid " + functionKey));
+                    out.put(fields("Asset" + function + "Depreciation").get(i), charge);
+                    out.put(fields("Asset" + function + "Disposals").get(i), disposal);
+                }
+            }
             out.put(fields("AssetOpening" + type).get(i), age > 0 ? basis : ZERO);
             out.put(fields("AssetClosing" + type).get(i), closing);
             out.put(fields("AssetOpeningDepreciation").get(i), Rules.round(opening.multiply(prior).max(ZERO)));
@@ -292,6 +441,23 @@ final class AssetReport
                 out.put("AssetTotal" + field, Rules.sum(k -> out.getOrDefault(k, ZERO), "Asset" + field));
             }
         Schedules.summarizeInventory(out);
+        if (allocate)
+        {
+            for (String field : WorkbookNames.assetFields())
+                out.computeIfAbsent("AssetTotal" + field,
+                        ignored -> Rules.sum(k -> out.getOrDefault(k, ZERO), "Asset" + field));
+            Schedules.inventoryCosts(out, input.quarter);
+        }
+    }
+
+    /**
+     * Item values before applying accumulated depreciation.
+     * @param closing cost of units still held
+     * @param sold basis removed by sales
+     * @param removed basis removed without sales proceeds
+     */
+    private record Valuation(BigDecimal closing, BigDecimal sold, BigDecimal removed)
+    {
     }
 
     /**
@@ -300,9 +466,9 @@ final class AssetReport
      * @param stockItem eligible purchases and sales
      * @param units quantity brought forward
      * @param basis cost before disposals
-     * @return remaining cost rounded to cents
+     * @return remaining cost and separate costs for sales and releases
      */
-    private BigDecimal remaining(int index, Stock stockItem, BigDecimal units, BigDecimal basis)
+    private Valuation valuation(int index, Stock stockItem, BigDecimal units, BigDecimal basis)
     {
         var released = input.checkedDate(fields("ItemReleased").get(index));
         var removed = input.number(fields("ItemReleasedUnits").get(index));
@@ -312,12 +478,17 @@ final class AssetReport
         String price = fields("ItemAppraisedUnitValue").get(index);
         var available = units.add(stockItem.purchased).subtract(removed).subtract(stockItem.sold);
         var divisor = stockItem.purchased.signum() == 0 ? units : stockItem.purchased;
-        if (available.signum() <= 0 || divisor.signum() == 0)
-            return ZERO;
-        if (appraisal != null && !appraisal.isAfter(cutoff) && !input.text(price).isBlank())
-            return Rules.round(available.multiply(input.number(price)));
-        var unitCost = basis.divide(divisor, 2, RoundingMode.HALF_UP);
-        return Rules.round(basis.subtract(unitCost.multiply(removed.add(stockItem.sold))));
+        var unitCost = divisor.signum() == 0 ? ZERO : basis.divide(divisor, 2, RoundingMode.HALF_UP);
+        var soldCost = unitCost.multiply(stockItem.sold);
+        var releasedCost = unitCost.multiply(removed);
+        var closing = ZERO;
+        if (available.signum() > 0 && divisor.signum() != 0)
+        {
+            closing = appraisal != null && !appraisal.isAfter(cutoff) && !input.text(price).isBlank()
+                    ? Rules.round(available.multiply(input.number(price)))
+                    : Rules.round(basis.subtract(releasedCost).subtract(soldCost));
+        }
+        return new Valuation(closing, soldCost, releasedCost);
     }
 
     /** Combines the separate cash categories and noncash lines, preserving per-line change rounding. */
