@@ -54,6 +54,18 @@ public final class Main
      */
     static int validate(Properties values, PrintStream output)
     {
+        return validate(values, output, false);
+    }
+
+    /**
+     * Combines financial validation with an optional check of the submission records.
+     * @param values original report inputs
+     * @param output destination for findings without personnel details
+     * @param submission include officer, committee and certification checks
+     * @return highest finding status
+     */
+    static int validate(Properties values, PrintStream output, boolean submission)
+    {
         var copy = new Properties();
         copy.putAll(values);
         try
@@ -65,7 +77,12 @@ public final class Main
             output.println(Registers.row("ERROR", "Input", e.getMessage()));
             return 2;
         }
-        var findings = Validation.check(copy::getProperty);
+        var findings = new ArrayList<>(Validation.check(copy::getProperty));
+        if (submission && findings.stream().noneMatch(f -> f.field().equals("ReportingPeriod")))
+        {
+            findings.addAll(Officers.read(copy::getProperty).findings());
+            output.println("Manual review required. Verify both signatures on all reports and confirm Kingdom filing instructions.");
+        }
         if (findings.isEmpty())
         {
             output.println("No findings in the implemented checks.");
@@ -150,7 +167,7 @@ public final class Main
             return;
         }
         boolean register = Set.of("transactions", "payments", "outstanding", "supplies", "inventory").contains(command);
-        boolean schedule = register || Set.of("validate", "report", "assets", "net-worth", "schedules", "reconcile").contains(command);
+        boolean schedule = register || Set.of("submission", "officers", "validate", "report", "assets", "net-worth", "schedules", "reconcile").contains(command);
         if ((schedule || command.equals("calculate") || command.equals("statements")) && args.length == 2)
         {
             var values = new Properties();
@@ -158,14 +175,21 @@ public final class Main
             {
                 values.load(reader);
             }
-            if (command.equals("validate"))
+            if (command.equals("validate") || command.equals("submission"))
             {
-                int status = validate(values, System.out);
+                int status = validate(values, System.out, command.equals("submission"));
                 if (status != 0)
                     System.exit(status);
                 return;
             }
             boolean named = normalize(values);
+            if (command.equals("officers"))
+            {
+                var officers = Officers.read(values::getProperty);
+                officers.headings().forEach((key, value) -> System.out.println(Registers.row(key, value)));
+                officers.roster().forEach(System.out::println);
+                return;
+            }
             if (register)
             {
                 var registers = new Registers(new Schedules(values::getProperty));
@@ -220,7 +244,7 @@ public final class Main
             (command.equals("lookup") ? args.length != 2 : args.length > 1))
         {
             throw new IllegalArgumentException(
-                    "Use names, ranges, range NAME, validate FILE, supplies FILE, inventory FILE, transactions FILE, payments FILE, outstanding FILE, report FILE, assets FILE, net-worth FILE, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
+                    "Use names, ranges, range NAME, submission FILE, officers FILE, validate FILE, supplies FILE, inventory FILE, transactions FILE, payments FILE, outstanding FILE, report FILE, assets FILE, net-worth FILE, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
                     + "CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules "
                     + "FILE, statements FILE or calculate FILE");
         }

@@ -223,3 +223,14 @@ java -jar target/sca-exchequer-0.7.0.jar inventory examples/holdings.txt
 Run `java -jar target/sca-exchequer-0.7.0.jar validate examples/validation.txt`
 to check a complete set of named report inputs. The [validation guide](docs/VALIDATION.md)
 describes the checks, field names, exit codes and limits.
+
+## Officers and submission review
+
+The [submission guide](docs/SUBMISSION.md) explains the two personnel views,
+committee policy choices and manual signing steps. The sample is deliberately
+unsigned, so the second command reports four missing fields and exits with 2.
+
+```sh
+java -jar target/sca-exchequer-0.7.0.jar officers examples/submission.txt
+java -jar target/sca-exchequer-0.7.0.jar submission examples/submission.txt
+```
