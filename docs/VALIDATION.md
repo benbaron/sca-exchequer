@@ -53,3 +53,5 @@ stop at its first invalid dependency. This stage covers financial checks in
 the Java schedules and selected workbook validation formulas. It does not
 certify the return or check officer signatures, filing instructions or every
 Excel error condition.
+
+The [open-item checks](OPEN-ITEMS.md) flag settlement link problems, unapplied reductions and differences from closing balances.

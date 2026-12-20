@@ -182,6 +182,10 @@ The [net worth trace](docs/NET-WORTH.md) explains the opening obligations,
 ledger timing, linked settlements and rounding. The example opens at 171
 and closes at 163. Check standard error for linked tax split warnings.
 
+## Outstanding assets and liabilities
+
+Run `java -jar target/sca-exchequer-0.7.0.jar open-items examples/open-items.txt` to trace six closing balances to opening items and ledger settlements. See the [schedule guide](docs/OPEN-ITEMS.md).
+
 ## Income and expense reconciliation
 
 Run `java -jar target/sca-exchequer-0.7.0.jar report examples/report.txt`.
