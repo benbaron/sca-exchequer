@@ -1,0 +1,12 @@
+BasedOnStyle: LLVM
+Language: Java
+BreakBeforeBraces: Allman
+IndentWidth: 4
+ContinuationIndentWidth: 8
+ColumnLimit: 110
+AllowShortFunctionsOnASingleLine: None
+AllowShortBlocksOnASingleLine: Never
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+ReflowComments: false
+SortIncludes: Never

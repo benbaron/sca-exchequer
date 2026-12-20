@@ -2,6 +2,53 @@
 
 Independent reference model for the 2026-03 workbook. See docs/HANDOFF.md for Jakarta discovery. This tool has no ledger or database connection.
 
+## Use accounting names
+
+[WorkbookNames](src/main/java/org/sca/exchequer/WorkbookNames.java) defines the
+Java names for the accounting fields and ranges used by the report commands.
+Run the [named cash example](examples/cash-named.txt) after building the JAR.
+
+```sh
+java -jar target/sca-exchequer-0.7.0.jar bank examples/cash-named.txt
+java -jar target/sca-exchequer-0.7.0.jar names
+java -jar target/sca-exchequer-0.7.0.jar ranges
+java -jar target/sca-exchequer-0.7.0.jar range ClosingAssets
+java -jar target/sca-exchequer-0.7.0.jar lookup ReconciliationDifference
+```
+
+| Java name | Workbook reference | Meaning |
+| --- | --- | --- |
+| ReportingYear | Summary!H6 | Year used to select activity |
+| LedgerIssueDate_1 | Ledger!D9 | First transaction's issue date |
+| Split2Amount_1 | Ledger!BH9 | Second split of the first transaction |
+| ClosingAssets | BalanceStmt!I15:I23 | Lines summed for closing assets |
+| ClosingTotalAssets | BalanceStmt!I24 | Result of that sum |
+| ReconciliationDifference | BalanceStmt!J37 | Change in net worth less net income |
+
+The commands `bank`, `reconcile`, `schedules`, `statements` and `calculate` accept
+case-insensitive field names. A file containing any named field produces named
+results. Files using only worksheet addresses retain their original output keys.
+Supplying a name and its address for the same input raises an error. Use numbered
+members for data entry. For instance, `LedgerIssueDate_1` and `LedgerIssueDate_2`
+refer to consecutive transactions. The suffix starts at one even though the
+ledger starts at row nine.
+
+The Java API exposes `WorkbookNames.cell("ClosingCash")` for the address,
+`WorkbookNames.name("BalanceStmt!I15")` for the reverse mapping and
+`WorkbookNames.range("ClosingAssets")` for the ordered list of addresses.
+The original worksheet addresses remain the keys at the workbook boundary.
+The catalog commands `lookup`, `family` and `role` resolve a name before reading
+the original catalog. For example, the reconciliation lookup still displays
+`BalanceStmt!J37` and `=ROUND(J35-J36,2)`. The Java mapping does not add names
+to Excel's Name Manager or rewrite the reference file.
+
+## Java conventions
+
+Use Allman braces in production and test code, including block lambdas.
+Keep template bindings in `WorkbookNames` and use accounting names in calculations.
+Document new methods with Javadoc, including parameters, return values, exceptions
+and related calculations as applicable.
+
 ## Build and run
 
 Use JDK 21 and Maven 3.9. From this folder run

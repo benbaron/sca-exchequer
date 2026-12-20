@@ -7,7 +7,8 @@ import java.util.*;
 import static java.math.BigDecimal.ZERO;
 
 /** Signed cash movements for one bank account. No posting or matching side effects. */
-final class BankReconciliation {
+final class BankReconciliation
+{
     /**
      * One signed movement in a bank account.
      *
@@ -16,7 +17,9 @@ final class BankReconciliation {
      * @param cleared statement date or null if pending
      * @param reversed reversal date or null if still active
      */
-    record Entry(BigDecimal amount, LocalDate issued, LocalDate cleared, LocalDate reversed) {}
+    record Entry(BigDecimal amount, LocalDate issued, LocalDate cleared, LocalDate reversed)
+    {
+    }
     /**
      * Reconciliation snapshot at one inclusive cutoff.
      *
@@ -28,9 +31,10 @@ final class BankReconciliation {
      * @param priorException whether an earlier cutoff had a discrepancy
      * @param openingReversals cumulative signed adjustment for reversed opening items
      */
-    record Month(BigDecimal ledger, BigDecimal statement, BigDecimal outstanding,
-                 BigDecimal adjusted, BigDecimal difference, boolean priorException,
-                 BigDecimal openingReversals) {}
+    record Month(BigDecimal ledger, BigDecimal statement, BigDecimal outstanding, BigDecimal adjusted,
+                 BigDecimal difference, boolean priorException, BigDecimal openingReversals)
+    {
+    }
 
     /**
      * Builds an opening snapshot followed by one snapshot per supplied month-end statement.
@@ -51,36 +55,46 @@ final class BankReconciliation {
      * @see BankReport#read
      */
     static List<Month> calculate(int year, BigDecimal openingBook, List<BigDecimal> statements,
-                                 List<Entry> carry, List<Entry> current) {
-        if (statements.isEmpty() || statements.size()>13)
+                                 List<Entry> carry, List<Entry> current)
+    {
+        if (statements.isEmpty() || statements.size() > 13)
             throw new IllegalArgumentException("Expected opening and up to twelve monthly balances");
         var months = new ArrayList<Month>();
-        boolean priorException=false;
-        for (int m=0; m<statements.size(); m++) {
-            var cutoff=YearMonth.of(year,1).plusMonths(m-1).atEndOfMonth();
-            var pendingOpening=ZERO;
-            var reversedOpening=ZERO;
-            for (var item:carry) {
-                var settled=item.reversed()!=null ? item.reversed() : item.cleared();
-                if (settled==null || settled.isAfter(cutoff)) pendingOpening=pendingOpening.add(item.amount());
-                else if (item.reversed()!=null) reversedOpening=reversedOpening.subtract(item.amount());
+        boolean priorException = false;
+        for (int m = 0; m < statements.size(); m++)
+        {
+            var cutoff = YearMonth.of(year, 1).plusMonths(m - 1).atEndOfMonth();
+            var pendingOpening = ZERO;
+            var reversedOpening = ZERO;
+            for (var item : carry)
+            {
+                var settled = item.reversed() != null ? item.reversed() : item.cleared();
+                if (settled == null || settled.isAfter(cutoff))
+                    pendingOpening = pendingOpening.add(item.amount());
+                else if (item.reversed() != null)
+                    reversedOpening = reversedOpening.subtract(item.amount());
             }
-            var settledBook=openingBook.add(reversedOpening);
-            var pending=ZERO;
-            for (var item:current) {
-                if (item.issued().isAfter(cutoff)) continue;
-                if (item.reversed()!=null && !item.reversed().isAfter(cutoff)) continue;
-                if (item.cleared()!=null && !item.cleared().isAfter(cutoff))
-                    settledBook=settledBook.add(item.amount());
-                else pending=pending.add(item.amount());
+            var settledBook = openingBook.add(reversedOpening);
+            var pending = ZERO;
+            for (var item : current)
+            {
+                if (item.issued().isAfter(cutoff))
+                    continue;
+                if (item.reversed() != null && !item.reversed().isAfter(cutoff))
+                    continue;
+                if (item.cleared() != null && !item.cleared().isAfter(cutoff))
+                    settledBook = settledBook.add(item.amount());
+                else
+                    pending = pending.add(item.amount());
             }
-            var book=Rules.round(settledBook.add(pending));
-            var outstanding=pendingOpening.add(pending);
-            var statement=statements.get(m);
-            var adjusted=Rules.round(statement.add(outstanding));
-            var difference=Rules.round(book.subtract(adjusted));
-            months.add(new Month(book,statement,outstanding,adjusted,difference,priorException,reversedOpening));
-            priorException |= difference.signum()!=0;
+            var book = Rules.round(settledBook.add(pending));
+            var outstanding = pendingOpening.add(pending);
+            var statement = statements.get(m);
+            var adjusted = Rules.round(statement.add(outstanding));
+            var difference = Rules.round(book.subtract(adjusted));
+            months.add(new Month(book, statement, outstanding, adjusted, difference, priorException,
+                                 reversedOpening));
+            priorException |= difference.signum() != 0;
         }
         return List.copyOf(months);
     }
