@@ -168,7 +168,13 @@ final class Schedules {
         return !text(key).isEmpty() && text(key).equalsIgnoreCase(text(S+setting));
     }
 
-    private void outstanding() {
+    static Map<String,BigDecimal> outstanding(Function<String,String> input, Map<String,BigDecimal> splits) {
+        var schedule=new Schedules(input);
+        schedule.outstanding(splits);
+        return schedule.out;
+    }
+
+    private void outstanding(Map<String,BigDecimal> splits) {
         for (String key:List.of("Y35","AB42","AB43","AE25"))
             if (text(S+key).isBlank()) throw new IllegalArgumentException("Missing classification "+S+key);
         var opening = new ArrayList<Outstanding.Item>();
@@ -184,7 +190,7 @@ final class Schedules {
             var net=ZERO;
             var badDebt=ZERO;
             for (char split : "ABCD".toCharArray()) {
-                var amount=out.get(L+split+"O"+r);
+                var amount=splits.get(L+split+"O"+r);
                 net=net.add(amount);
                 if (matches(L+split+"J"+r,"AB42")) badDebt=badDebt.add(amount);
             }
@@ -236,7 +242,7 @@ final class Schedules {
     private static Map<String,BigDecimal> calculate(Function<String,String> input, boolean reconcile) {
         var s=new Schedules(input);
         s.ledger();
-        if (reconcile) s.outstanding();
+        if (reconcile) s.outstanding(s.out);
         s.banks();
         s.assets();
         s.out.putAll(Statements.calculate(k -> s.out.containsKey(k)?s.out.get(k):s.number(k)));

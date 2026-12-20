@@ -19,8 +19,13 @@ final class Statements {
 
     private BigDecimal income(String key) { return value(I + key); }
 
-    private void balance() {
-        int[] assets = {32,38,41,39,40,33,34};
+    static Map<String,BigDecimal> cash(Function<String,BigDecimal> source) {
+        var statement=new Statements(source);
+        statement.cashRows();
+        return statement.cells;
+    }
+
+    private void cashRows() {
         for (int side = 0; side < 2; side++) {
             String summary = "Summary!" + "GH".charAt(side);
             String col = B + "HI".charAt(side);
@@ -30,16 +35,27 @@ final class Statements {
             cells.put(col+12, Rules.sum(this::value,col,8,11));
             cells.put(col+15, value(col+12));
             cells.put(col+16, value(bank+11));
+        }
+        for (int r : new int[]{8,9,10,11,15,16})
+            cells.put(B+"J"+r, Rules.round(value(B+"I"+r).subtract(value(B+"H"+r))));
+        cells.put(B+"J12", Rules.sum(this::value,B+"J",8,11));
+    }
+
+    private void balance() {
+        cashRows();
+        int[] assets = {32,38,41,39,40,33,34};
+        for (int side=0; side<2; side++) {
+            String summary = "Summary!" + "GH".charAt(side);
+            String col = B + "HI".charAt(side);
             for (int n=0; n<assets.length; n++)
                 cells.put(col+(17+n), value(summary+assets[n]));
             for (int r=28; r<=30; r++) cells.put(col+r, value(summary+(r+17)));
         }
-        for (int r=8; r<=30; r++) {
-            if (r>=12 && r<=14 || r>=24 && r<=26) continue;
+        for (int r=17; r<=30; r++) {
+            if (r>=24 && r<=26) continue;
             var delta = value(B+"I"+r).subtract(value(B+"H"+r));
             cells.put(B+"J"+r, r==27 ? delta : Rules.round(delta));
         }
-        cells.put(B+"J12", Rules.sum(this::value,B+"J",8,11));
     }
 
     private void revenue() {
