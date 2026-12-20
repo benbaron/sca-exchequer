@@ -9,18 +9,28 @@ import static org.junit.jupiter.api.Assertions.*;
 class BankReportTest {
     private final Properties p=new Properties();
 
+    /** Loads a fresh copy of the example bank properties before each test. */
     @BeforeEach void setup() throws Exception {
         try (var input=Files.newBufferedReader(Path.of("examples/bank.txt"))) {
             p.load(input);
         }
     }
 
+    /** Recalculates the bank report using the current test inputs. */
     private BankReport.Report run() { return BankReport.read(p::getProperty); }
 
+    /**
+     * Compares an Accounts cell numerically so trailing decimal zeros do not affect the
+     * assertion.
+     */
     private void expect(String cell, String amount) {
         assertEquals(0,run().cells().get("Accounts!"+cell).compareTo(new BigDecimal(amount)),cell);
     }
 
+    /**
+     * Checks that clearing moves a payment out of pending activity without charging the ledger
+     * twice.
+     */
     @Test void clearingMovesFromOutstandingToActivity() {
         expect("E10","-10");
         expect("F10","0");
@@ -34,6 +44,7 @@ class BankReportTest {
         assertTrue(run().warnings().isEmpty());
     }
 
+    /** Keeps the review flag set after a one-cent difference disappears by quarter end. */
     @Test void priorFailureCannotDisappearAtQuarterEnd() {
         p.setProperty("Accounts!G9","89.99");
         expect("G12","0.01");
@@ -43,6 +54,7 @@ class BankReportTest {
         assertFalse(run().warnings().isEmpty());
     }
 
+    /** Distinguishes an explicit zero balance from missing input and checks date diagnostics. */
     @Test void zeroIsDistinctFromMissing() {
         p.remove("Accounts!F9");
         assertTrue(assertThrows(IllegalArgumentException.class,this::run).getMessage().contains("F9"));
@@ -52,6 +64,10 @@ class BankReportTest {
         assertTrue(assertThrows(IllegalArgumentException.class,this::run).getMessage().contains("E9"));
     }
 
+    /**
+     * Requires a recognized timing label before excluding a movement from current bank
+     * activity.
+     */
     @Test void requireExplicitNoncurrentTiming() {
         p.setProperty("Ledger!K9","Future");
         assertThrows(IllegalArgumentException.class,this::run);
@@ -59,6 +75,10 @@ class BankReportTest {
         expect("G10","0");
     }
 
+    /**
+     * Checks that a later bank slot applies an opening reversal once and warns about the
+     * template discrepancy.
+     */
     @Test void separateBankAndSingleOpeningReversal() {
         p.setProperty("Summary!B20","Reserve");
         p.setProperty("Accounts!C31","500");
@@ -74,6 +94,10 @@ class BankReportTest {
         assertTrue(run().warnings().stream().anyMatch(s -> s.contains("once")));
     }
 
+    /**
+     * Verifies that an issued, cleared payment changes back only when the reversal takes
+     * effect.
+     */
     @Test void clearedPaymentReversesOnlyOnReversalDate() {
         p.setProperty("Ledger!E9","2026-02-28");
         p.setProperty("Ledger!Q9","2026-03-31");
@@ -86,6 +110,7 @@ class BankReportTest {
         assertThrows(IllegalArgumentException.class,this::run);
     }
 
+    /** Checks quarter-specific statement columns and account routing. */
     @Test void everyQuarterUsesItsOwnMonthAndBank() {
         p.setProperty("Summary!H7","4");
         for (char c='I';c<='Q';c++) p.setProperty("Accounts!"+c+"9","65");
@@ -94,6 +119,10 @@ class BankReportTest {
         assertThrows(IllegalArgumentException.class,this::run);
     }
 
+    /**
+     * Ensures equal and opposite discrepancies retain both review flags even when their sum is
+     * zero.
+     */
     @Test void offsettingDifferencesKeepBothFlagsAndOriginalBankSlots() {
         p.setProperty("Accounts!H9","64");
         p.setProperty("Summary!B27","Savings");
@@ -110,6 +139,7 @@ class BankReportTest {
         assertEquals(0,cells.get("BalanceStmt!V17").compareTo(new BigDecimal("11")));
     }
 
+    /** Checks the fourth slot's adjusted X55 link while retaining the original statement amount. */
     @Test void fourthBankShowsTemplateAdjustmentWithoutChangingStatement() {
         p.setProperty("Summary!B22",p.remove("Summary!B19").toString());
         for (String key : new String[]{"C16","C17","F9","G9","H9"})
@@ -124,6 +154,10 @@ class BankReportTest {
         assertTrue(report.warnings().stream().anyMatch(w -> w.contains("X55")));
     }
 
+    /**
+     * Verifies that monthly undeposited activity does not overwrite the independent X145
+     * literal.
+     */
     @Test void undepositedActivityStaysSeparateFromReportedBalance() {
         p.setProperty("Summary!B28","Undeposited");
         p.setProperty("Outstanding!J15","Undeposited");
@@ -146,6 +180,7 @@ class BankReportTest {
         assertFalse(run().cells().containsKey("BalanceStmt!X18"));
     }
 
+    /** Checks that a September reversal removes the opening amount through December. */
     @Test void reversalRemovesOpeningFundsInSeptember() {
         p.clear();
         p.setProperty("Summary!H6","2026");
@@ -163,12 +198,17 @@ class BankReportTest {
         assertEquals(0,cells.get("Outstanding!BD47").signum());
     }
 
+    /** Supplies distinct interest labels and marks the first bank as non-interest bearing. */
     private void labels() {
         p.setProperty("Summary!AH17","No");
         p.setProperty("Summary!AH16","Yes");
         p.setProperty("Accounts!B14","no");
     }
 
+    /**
+     * Verifies opening statement amounts, sparse bank positions, category totals and half-cent
+     * rounding.
+     */
     @Test void categoriesUseStatementOpeningAndPreserveSparseSlots() {
         labels();
         p.setProperty("Summary!B21","Savings");
@@ -188,6 +228,7 @@ class BankReportTest {
         assertEquals(cells.get("BalanceStmt!V19"),cells.get("BalanceStmt!Q12"));
     }
 
+    /** Rejects duplicate labels and unclassified nonzero amounts, including the tenth slot. */
     @Test void classificationRequiresDistinctLabelsAndMappedBalances() {
         assertFalse(run().cells().containsKey("BalanceStmt!P12"));
         labels();
@@ -201,6 +242,7 @@ class BankReportTest {
         assertTrue(assertThrows(IllegalArgumentException.class,this::run).getMessage().contains("B149"));
     }
 
+    /** Replaces the basic bank fixture with the consolidated cash example. */
     private void cashExample() throws Exception {
         p.clear();
         try (var input=Files.newBufferedReader(Path.of("examples/cash.txt"))) {
@@ -208,6 +250,10 @@ class BankReportTest {
         }
     }
 
+    /**
+     * Checks the cash bridge from opening to closing and the effect of clearing on the final
+     * reporting day.
+     */
     @Test void consolidatedCashIncludesOnlyPendingMovementsAtCutoff() throws Exception {
         cashExample();
         var cells=run().cells();
@@ -220,6 +266,10 @@ class BankReportTest {
         assertEquals(0,run().cells().get("BalanceStmt!I8").signum());
     }
 
+    /**
+     * Verifies transfer and bad-debt exclusions and checks that incomplete classification
+     * settings fail.
+     */
     @Test void excludedMovementsStayOutOfTheCashRegister() throws Exception {
         cashExample();
         p.setProperty("Ledger!AJ10","InternalOut");

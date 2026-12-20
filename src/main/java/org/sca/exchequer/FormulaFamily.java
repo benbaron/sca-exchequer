@@ -8,6 +8,10 @@ import java.util.stream.Stream;
 record FormulaFamily(String sheet, String column, String role, String sample, int count, String rows) {
     private static final Pattern ADDRESS = Pattern.compile("([^!]+)!([A-Za-z]+)([1-9][0-9]*)");
 
+    /**
+     * Streams formula families after skipping the catalog header. Close the stream to release
+     * the underlying reader.
+     */
     static Stream<FormulaFamily> all() {
         var reader = new BufferedReader(new InputStreamReader(
                 FormulaFamily.class.getResourceAsStream("/families.tsv"), StandardCharsets.UTF_8));
@@ -19,6 +23,10 @@ record FormulaFamily(String sheet, String column, String role, String sample, in
         });
     }
 
+    /**
+     * Tests a one-based row against the family's comma-separated single rows and inclusive
+     * ranges.
+     */
     boolean contains(int row) {
         for (String span : rows.split(",")) {
             var ends = span.split("-");
@@ -28,6 +36,10 @@ record FormulaFamily(String sheet, String column, String role, String sample, in
         return false;
     }
 
+    /**
+     * Looks up a Sheet!A1 address by sheet, column and row membership. Rejects invalid
+     * addresses and cells without a cataloged formula.
+     */
     static FormulaFamily lookup(String address) {
         var m = ADDRESS.matcher(address);
         if (!m.matches()) throw new IllegalArgumentException("Expected Sheet!A1");

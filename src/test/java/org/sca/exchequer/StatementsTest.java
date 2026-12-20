@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class StatementsTest {
+    /** Verifies that changing the merchant entity moves the expense without changing the total. */
     @Test void merchantRemittanceChangesClassificationOnly() {
         for (int flag : new int[]{0,1}) {
             var inputs = Map.of("Summary!AB10", BigDecimal.valueOf(flag),
@@ -18,6 +19,7 @@ class StatementsTest {
         }
     }
 
+    /** Checks depreciation eligibility and rounding of statement amounts. */
     @Test void depreciationAndRounding() {
         var result = Statements.calculate(k -> switch (k) {
             case "Assets&Inventory!BD2" -> BigDecimal.ONE;

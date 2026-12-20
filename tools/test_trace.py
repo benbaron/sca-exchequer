@@ -7,28 +7,34 @@ from backtrace import Trace, parents, covers
 class BackwardTraceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        """Load the trace catalog once and attach optional private workbook evidence."""
         cls.trace=Trace(os.getenv('WORKBOOK'))
 
     def verify(self,*groups):
+        """Expand grouped worksheet coordinates and validate the path without printing its trace."""
         path=[s+'!'+c for s,cols in groups for c in cols.split()]
         with redirect_stdout(StringIO()):
             self.trace.path(path)
 
     def test_expense(self):
+        """Trace the income side of reconciliation back to a ledger expense split."""
         self.verify(('BalanceStmt','J37 J36'),('IncomeStmt','H45 H44 H42 O49 M49'),
                     ('Ledger','TT28 TH28 AR103 AH103'))
 
     def test_cash(self):
+        """Trace the net worth side through cash to the outstanding register."""
         self.verify(('BalanceStmt','J37 J35 J33 J24 J15 I15 I12 I8'),
                     ('Summary','H13'),('Outstanding','AJ53 AI53 O43 K43 P43 Q42'))
 
     def test_bank(self):
+        """Verify statement, book and pending-item paths behind the bank difference."""
         self.verify(("Accounts","X12 N12 N11 N9"))
         self.verify(("Accounts","N12 N8 AM10"),("Ledger","UK9 U103 E103"))
         self.verify(("Accounts","N12 N11 N10 AM12"),("Ledger","UK36 AB103 U103 E103"))
         self.verify(("Accounts","N12 N11 N10 AM14"),("Outstanding","BA38 V14 U14 L14"))
 
     def test_parser(self):
+        """Check quoted literals, sheet boundaries, range membership and broken references."""
         self.assertEqual(list(parents('Ledger','IF(A3="X99",\'Assets&Inventory\'!$AX$10,0)')),
                          ['Ledger!A3','Assets&Inventory!AX10'])
         self.assertFalse(covers('Ledger!TF9:TU48','Ledger!TV28'))
@@ -37,6 +43,7 @@ class BackwardTraceTest(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv('WORKBOOK'),'private workbook optional')
     def test_dynamic(self):
+        """Verify contextual labels, visible input evidence and cached dynamic references."""
         self.assertIn("Difference",self.trace.context("Accounts!N12"))
         self.assertIn("visible light-blue",self.trace.label("Accounts!N9"))
         self.assertIn("Date Shows",self.trace.context("Ledger!E103"))

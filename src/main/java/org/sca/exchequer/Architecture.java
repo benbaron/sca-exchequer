@@ -8,17 +8,29 @@ record Architecture(String sheet, String column, int first, int last, String own
                     String kind, String roles, String evidence, String references) {
     private static final Pattern CELL = Pattern.compile("([^!]+)!([A-Za-z]+)([1-9][0-9]*)");
 
+    /**
+     * Decodes one tab-separated inventory span, including its ownership, roles and supporting
+     * references.
+     */
     static Architecture parse(String line) {
         var f = line.split("\t");
         return new Architecture(f[0], f[1], Integer.parseInt(f[2]), Integer.parseInt(f[3]),
                 f[4], f[5], f[6], f[7], f[8]);
     }
 
+    /**
+     * Opens the bundled UTF-8 architecture index at its header. The caller must close the
+     * reader.
+     */
     static BufferedReader open() {
         return new BufferedReader(new InputStreamReader(
                 Architecture.class.getResourceAsStream("/architecture.tsv"), StandardCharsets.UTF_8));
     }
 
+    /**
+     * Finds the inclusive row span containing a Sheet!A1 address. Sheet and column comparisons
+     * ignore case. Malformed addresses and cells absent from the inventory are rejected.
+     */
     static Architecture lookup(String address) throws IOException {
         var match = CELL.matcher(address);
         if (!match.matches()) throw new IllegalArgumentException("Expected Sheet!A1");

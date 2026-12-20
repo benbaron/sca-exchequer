@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ArchitectureTest {
+    /** Checks sheet coverage and counts inventory cells using ordered, nonoverlapping row spans. */
     @Test void coverage() throws IOException {
         var sheets = new HashSet<String>();
         var ends = new HashMap<String,Integer>();
@@ -32,6 +33,10 @@ class ArchitectureTest {
         assertEquals(7,broken);
     }
 
+    /**
+     * Checks that the same workbook can contain input, calculation and presentation roles and
+     * rejects missing addresses.
+     */
     @Test void mixedResponsibilities() throws IOException {
         assertEquals("settlement",Architecture.lookup("ledger!e103").owner());
         assertTrue(Architecture.lookup("Ledger!FP103").roles().contains("controller-candidate"));

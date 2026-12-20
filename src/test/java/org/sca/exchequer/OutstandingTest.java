@@ -9,11 +9,14 @@ import static org.junit.jupiter.api.Assertions.*;
 class OutstandingTest {
     final Properties p=new Properties();
 
+    /** Loads fresh reconciliation inputs for each register scenario. */
     @BeforeEach void setup() throws Exception {
         try (var input=Files.newBufferedReader(Path.of("examples/reconcile.txt"))) { p.load(input); }
     }
+    /** Rebuilds the register and statements from the current properties. */
     Map<String,BigDecimal> runReport() { return Schedules.reconcile(p::getProperty); }
 
+    /** Checks cutoff selection and the diagnostic for a malformed statement date. */
     @Test void cutoffAndInvalidDate() {
         var result=runReport();
         assertEquals(new BigDecimal("-15"),result.get("Outstanding!AJ53"));
@@ -26,6 +29,7 @@ class OutstandingTest {
         assertTrue(assertThrows(IllegalArgumentException.class,this::runReport).getMessage().contains("E10"));
     }
 
+    /** Checks how opening reversals and new receipts affect signed outstanding totals. */
     @Test void openingReversalsAndCurrentDeposits() {
         p.setProperty("Outstanding!K14","-8");
         p.setProperty("Outstanding!F14","2026-01-02");
@@ -45,6 +49,7 @@ class OutstandingTest {
         assertEquals(0,result.get("BalanceStmt!I10").signum());
     }
 
+    /** Checks which movements qualify for the outstanding register. */
     @Test void eligibility() {
         p.setProperty("Ledger!K10","Future");
         assertEquals(0,runReport().get("Outstanding!AI53").signum());

@@ -6,10 +6,18 @@ import java.util.*;
 import java.util.function.Function;
 
 public class Rules {
+    /**
+     * Returns the statement month for current bank timing within the reporting year. Zero
+     * marks every other case, including a missing date.
+     */
     static int statementMonth(LocalDate date, int year, boolean now) {
         return date != null && now && date.getYear() == year
             ? date.getMonthValue() : 0;
     }
+    /**
+     * Sums an inclusive row interval using a sheet-qualified column prefix. Missing values
+     * fail with the cell address so callers must explicitly define their blank-cell policy.
+     */
     static BigDecimal sum(Function<String,BigDecimal> get,
                           String column, int first, int last) {
         BigDecimal total = BigDecimal.ZERO;
@@ -17,9 +25,20 @@ public class Rules {
             total = total.add(Objects.requireNonNull(get.apply(column+r), column+r));
         return total;
     }
+    /**
+     * Rounds to cents with exact half-cent ties away from zero, matching the worksheet's
+     * monetary rounding.
+     */
     static BigDecimal round(BigDecimal n) {
         return n.setScale(2, RoundingMode.HALF_UP);
     }
+    /**
+     * Computes net worth, net income and the reconciliation difference from statement detail
+     * lines.
+     * <p>The change column is summed independently of opening and closing balances. J37
+     * compares that change in net worth with rounded net income and is mirrored on IncomeStmt
+     * at H47.
+     */
     static Map<String,BigDecimal> calculate(Function<String,BigDecimal> get) {
         var result = new LinkedHashMap<String,BigDecimal>();
         String b = "BalanceStmt!", i = "IncomeStmt!";

@@ -12,6 +12,10 @@ final class ClearingReview {
     record Decision(Action action, Optional<Status> status) {}
 
     record Payment(LocalDate issued, Optional<LocalDate> cleared) {
+        /**
+         * Requires an issue date and an explicit optional clearance. A payment cannot clear before
+         * issue.
+         */
         Payment {
             Objects.requireNonNull(issued);
             Objects.requireNonNull(cleared);
@@ -19,6 +23,10 @@ final class ClearingReview {
                 throw new IllegalArgumentException("Clearing precedes issue");
         }
 
+        /**
+         * Determines status at an inclusive cutoff. A future clearance leaves an already issued
+         * payment outstanding.
+         */
         Status at(LocalDate cutoff) {
             if (issued.isAfter(cutoff)) return Status.OUTSIDE_PERIOD;
             return cleared.filter(d -> !d.isAfter(cutoff)).isPresent()
@@ -26,6 +34,10 @@ final class ClearingReview {
         }
     }
 
+    /**
+     * Parses ISO dates and directs the caller to the first field needing correction. An empty
+     * statement date means uncleared. Only valid date pairs yield a status.
+     */
     static Decision review(String issued, String statement, LocalDate cutoff) {
         LocalDate date;
         try {

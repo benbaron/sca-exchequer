@@ -7,6 +7,13 @@ import java.nio.file.*;
 import java.util.*;
 
 public final class Main {
+    /**
+     * Dispatches a worksheet query or reporting command and writes results to standard output.
+     * <p>Bank reports send review warnings to standard error. A successful calculation can
+     * still contain discrepancies.
+     * @param args command name followed by its address, dates or input file, as applicable
+     * @throws IOException if a requested file or catalog cannot be read
+     */
     public static void main(String[] args) throws IOException {
         String command = args.length == 0 ? "summary" : args[0];
         if (command.equals("bank") && args.length==2) {

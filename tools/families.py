@@ -9,13 +9,16 @@ DATA = ROOT / 'src/main/resources'
 TOKEN = re.compile(r'''"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\w.$])(\$?[A-Z]{1,3})([1-9][0-9]*)(?![\w(!])''')
 CELL = re.compile(r'([A-Z]+)([0-9]+)')
 def normalize(expression, row):
+    """Express relative row references as offsets so vertically copied formulas group together."""
     def move(m):
+        """Rewrite a matched relative row while preserving quoted text and sheet names."""
         if not m[1]:
             return m[0]
         return f'{m[1]}[{int(m[2])-row:+}]'
     return TOKEN.sub(move, expression)
 
 def role(sheet, col, row, expr):
+    """Assign a formula role using its location, expression and known template exceptions."""
     if '#REF!' in expr:
         return 'broken'
     if sheet == 'Ledger':
@@ -45,6 +48,7 @@ def role(sheet, col, row, expr):
     return 'other-review'
 
 def main():
+    """Group formulas by normalized pattern and emit the family catalog with row spans."""
     families=defaultdict(list)
     with (DATA/'formulas.tsv').open(encoding='utf8') as src:
         for line in src:

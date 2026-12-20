@@ -13,6 +13,15 @@ final class BankReconciliation {
                  BigDecimal adjusted, BigDecimal difference, boolean priorException,
                  BigDecimal openingReversals) {}
 
+    /**
+     * Builds an opening snapshot followed by one snapshot per supplied month-end statement.
+     * <p>Index zero represents the previous December close. Each later snapshot starts from
+     * the same opening book balance, so a reversal affects each applicable balance exactly
+     * once. A reversal supersedes the clearance date for a carried item.
+     * <p>Current uncleared movements contribute to both ledger and adjusted bank balances. A
+     * zero difference therefore cannot establish that the register is complete. The prior
+     * exception flag covers earlier snapshots only.
+     */
     static List<Month> calculate(int year, BigDecimal openingBook, List<BigDecimal> statements,
                                  List<Entry> carry, List<Entry> current) {
         if (statements.isEmpty() || statements.size()>13)

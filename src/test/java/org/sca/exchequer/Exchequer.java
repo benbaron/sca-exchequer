@@ -7,6 +7,10 @@ import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.*;
 
 public class Exchequer {
+    /**
+     * Sums cached numeric amounts using one-based worksheet coordinates. Blank cells
+     * contribute zero and unexpected types identify the offending cell.
+     */
     static BigDecimal sum(Sheet s, int col, int first, int last) {
         BigDecimal total = BigDecimal.ZERO;
         for (int r = first; r <= last; r++) {
@@ -20,10 +24,20 @@ public class Exchequer {
         }
         return total;
     }
+    /**
+     * Computes net worth for one balance column by subtracting liabilities from assets before
+     * rounding to cents.
+     */
     static BigDecimal worth(Sheet s, int col) {
         return sum(s,col,15,23).subtract(sum(s,col,27,30))
             .setScale(2,RoundingMode.HALF_UP);
     }
+    /**
+     * Exports worksheet formulas to a new tab-separated file and checks reconciliation from
+     * cached values.
+     * @param args input workbook path followed by a new output file path
+     * @throws Exception if the workbook cannot be processed or the export cannot be created
+     */
     public static void main(String[] args) throws Exception {
         try (var in = Files.newInputStream(Path.of(args[0]));
              var book = new XSSFWorkbook(in);

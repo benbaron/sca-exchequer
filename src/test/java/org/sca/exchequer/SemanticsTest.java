@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.sca.exchequer.ClearingReview.*;
 
 class SemanticsTest {
+    /** Checks that each cataloged formula belongs to exactly one family. */
     @Test void everyFormulaExactlyOnce() throws Exception {
         var columns = new HashMap<String,BitSet>();
         try (var families = FormulaFamily.all()) {
@@ -37,6 +38,7 @@ class SemanticsTest {
         assertTrue(columns.values().stream().allMatch(BitSet::isEmpty));
     }
 
+    /** Checks that routing, validation, accounting and anomalous references have distinct roles. */
     @Test void routeAndValidationAreSeparate() {
         assertEquals("message-routing",FormulaFamily.lookup("Ledger!FE2").role());
         assertEquals("validation",FormulaFamily.lookup("Ledger!FP103").role());
@@ -49,6 +51,7 @@ class SemanticsTest {
         }
     }
 
+    /** Checks the same payment before issue, while pending and after clearance. */
     @Test void historicalCutoff() {
         var issued = LocalDate.of(2026,9,29);
         var cleared = issued.plusDays(3);

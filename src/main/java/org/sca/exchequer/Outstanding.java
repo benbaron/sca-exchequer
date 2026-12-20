@@ -9,6 +9,10 @@ import static java.math.BigDecimal.ZERO;
 final class Outstanding {
     enum Kind { OUTGOING, INCOMING_INSTRUMENT, CASH }
     record Item(BigDecimal amount, boolean hasReference, LocalDate cleared, LocalDate reversed) {
+        /**
+         * Classifies negative amounts as payments and separates positive receipts by the presence
+         * of a reference.
+         */
         Kind kind() {
             if (amount.signum()<0) return Kind.OUTGOING;
             return hasReference ? Kind.INCOMING_INSTRUMENT : Kind.CASH;
@@ -17,11 +21,22 @@ final class Outstanding {
     record Movement(int sourceRow, LocalDate issued, Item item, boolean affectsBank,
                     boolean internalTransfer, boolean badDebt) {}
     record Totals(BigDecimal opening, BigDecimal resolved, BigDecimal additions) {
+        /**
+         * Returns the signed carryforward after removing resolved opening amounts and adding new
+         * outstanding movements.
+         */
         BigDecimal closing() { return opening.subtract(resolved).add(additions); }
     }
     record Result(Map<Kind,Totals> totals, List<Movement> selected,
                   BigDecimal reversedPayments, BigDecimal reversedReceipts) {}
 
+    /**
+     * Builds the outstanding register and signed category totals through the inclusive cutoff.
+     * <p>Opening reversals take precedence over statement dates. Current movements must affect
+     * the bank and exclude internal transfers and bad debt. A reversal with no clearance by
+     * cutoff requires review because the worksheet's selection formula does not test that
+     * condition.
+     */
     static Result calculate(LocalDate cutoff, List<Item> opening, List<Movement> movements) {
         var totals = new EnumMap<Kind,Totals>(Kind.class);
         for (Kind kind: Kind.values()) totals.put(kind,new Totals(ZERO,ZERO,ZERO));
