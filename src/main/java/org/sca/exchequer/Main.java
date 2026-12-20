@@ -112,7 +112,7 @@ public final class Main
             System.out.println(Architecture.lookup(args[1]));
             return;
         }
-        if ((command.equals("reconcile") || command.equals("schedules") || command.equals("calculate") ||
+        if ((command.equals("assets") || command.equals("reconcile") || command.equals("schedules") || command.equals("calculate") ||
              command.equals("statements")) &&
             args.length == 2)
         {
@@ -122,7 +122,7 @@ public final class Main
                 values.load(reader);
             }
             boolean named = normalize(values);
-            if (command.equals("schedules") || command.equals("reconcile"))
+            if (command.equals("assets") || command.equals("schedules") || command.equals("reconcile"))
             {
                 var unused = new TreeSet<>(values.stringPropertyNames());
                 java.util.function.Function<String, String> source = key ->
@@ -130,8 +130,12 @@ public final class Main
                     unused.remove(key);
                     return values.getProperty(key);
                 };
-                var results = command.equals("reconcile") ? Schedules.reconcile(source)
-                                                          : Schedules.calculate(source);
+                var results = switch (command)
+                {
+                    case "assets" -> AssetReport.calculate(source);
+                    case "reconcile" -> Schedules.reconcile(source);
+                    default -> Schedules.calculate(source);
+                };
                 if (!unused.isEmpty())
                     throw new IllegalArgumentException("Unexpected or inactive inputs: " + unused);
                 print(results, named);
@@ -151,7 +155,7 @@ public final class Main
             (command.equals("lookup") ? args.length != 2 : args.length > 1))
         {
             throw new IllegalArgumentException(
-                    "Use names, ranges, range NAME, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
+                    "Use names, ranges, range NAME, assets FILE, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
                     + "CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules "
                     + "FILE, statements FILE or calculate FILE");
         }

@@ -14,14 +14,14 @@ final class Schedules
 {
     private final Function<String, String> input;
     private final Map<String, BigDecimal> out = new LinkedHashMap<>();
-    private final int year, quarter;
+    final int year, quarter;
 
     /**
      * Binds the sparse input reader to a validated reporting year and quarter.
      *
      * @param input sparse source-cell reader keyed by accounting field name
      */
-    private Schedules(Function<String, String> input)
+    Schedules(Function<String, String> input)
     {
         this.input = input;
         year = number("ReportingYear").intValueExact();
@@ -37,7 +37,7 @@ final class Schedules
      * @param key accounting field name of the source cell
      * @return cell text, or an empty string for an absent cell
      */
-    private String text(String key)
+    String text(String key)
     {
         return Objects.requireNonNullElse(input.apply(key), "");
     }
@@ -50,7 +50,7 @@ final class Schedules
      * @return decimal amount or zero for an absent or empty cell
      * @throws IllegalArgumentException if a nonblank amount cannot be parsed
      */
-    private BigDecimal number(String key)
+    BigDecimal number(String key)
     {
         String raw = text(key);
         if (raw.isEmpty())
@@ -245,6 +245,18 @@ final class Schedules
         for (String field : assetFields())
             out.put("AssetTotal" + field, Rules.sum(this::number, "Asset" + field));
         out.put("DepreciationEnabled", quarter == 4 ? ONE : ZERO);
+        summarizeInventory(out);
+        for (String type : List.of("Inventory", "FiveYear", "SevenYear", "Regalia"))
+            out.put(type + "SaleCost", out.get("AssetTotal" + type + "Sold"));
+    }
+
+    /**
+     * Maps item totals to the summary with depreciation presented as a reduction.
+     * @param out named inventory totals and destination summary amounts
+     * @see AssetReport#calculate
+     */
+    static void summarizeInventory(Map<String, BigDecimal> out)
+    {
         for (String period : List.of("Opening", "Closing"))
         {
             String summary = "Summary" + period, asset = "AssetTotal" + period;
@@ -254,8 +266,6 @@ final class Schedules
             out.put(summary + "AccumulatedDepreciation", out.get(asset + "Depreciation").negate());
             out.put(summary + "Regalia", out.get(asset + "Regalia"));
         }
-        for (String type : List.of("Inventory", "FiveYear", "SevenYear", "Regalia"))
-            out.put(type + "SaleCost", out.get("AssetTotal" + type + "Sold"));
     }
 
     /**
@@ -267,7 +277,7 @@ final class Schedules
      * @throws IllegalArgumentException if the source contains an invalid date
      * @see #date
      */
-    private LocalDate checkedDate(String key)
+    LocalDate checkedDate(String key)
     {
         try
         {
@@ -287,7 +297,7 @@ final class Schedules
      * @param setting Summary field name containing the expected label
      * @return true for a nonempty match ignoring case
      */
-    private boolean matches(String key, String setting)
+    boolean matches(String key, String setting)
     {
         return !text(key).isEmpty() && text(key).equalsIgnoreCase(text(setting));
     }

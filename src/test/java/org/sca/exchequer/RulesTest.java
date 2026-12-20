@@ -84,6 +84,12 @@ public class RulesTest
                 return type == org.apache.poi.ss.usermodel.CellType.STRING ? cell.getStringCellValue()
                                                                            : cell.getRawValue();
             };
+            var assets = AssetReport.calculate(source);
+            assets.forEach((field, amount) ->
+            {
+                var expected = read.apply(field);
+                check(amount.compareTo(expected) == 0, field);
+            });
             var actual = Schedules.calculate(source);
             if (Boolean.getBoolean("scenario"))
             {
