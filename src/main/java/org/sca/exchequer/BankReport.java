@@ -44,13 +44,13 @@ final class BankReport {
     }
 
     private void load() {
-        for (int n=0;n<9;n++) {
+        for (int n=0;n<10;n++) {
             String name=text("Summary!B"+(19+n)).strip().toLowerCase(Locale.ROOT);
             if (name.isEmpty() || name.equals("-")) continue;
             if (accounts.putIfAbsent(name,new Account(n,new ArrayList<>(),new ArrayList<>()))!=null)
                 throw new IllegalArgumentException("Duplicate bank at Summary!B"+(19+n));
         }
-        if (accounts.isEmpty()) throw new IllegalArgumentException("Supply bank names in Summary!B19:B27");
+        if (accounts.isEmpty()) throw new IllegalArgumentException("Supply bank names in Summary!B19:B28");
         for (int r=14;r<=33;r++) {
             var value=amount("Outstanding!K"+r,false);
             if (value.signum()==0) continue;
@@ -99,10 +99,50 @@ final class BankReport {
         adapter.load();
         var cells=new LinkedHashMap<String,BigDecimal>();
         var total=BigDecimal.ZERO;
-        for (var bank:adapter.accounts.values())
+        var closing=adapter.amount("Accounts!X145",false);
+        cells.put("Accounts!X145",closing);
+        cells.put("BalanceStmt!V18",closing);
+        for (var bank:adapter.accounts.values()) {
+            if (bank.index()==9) {
+                adapter.writeUndeposited(bank,cells);
+                continue;
+            }
             total=total.add(adapter.write(bank,cells));
+            closing=closing.add(cells.get("BalanceStmt!V"+(9+bank.index())));
+        }
+        cells.put("BalanceStmt!V19",closing);
         cells.put("BalanceStmt!X19",total);
         return new Report(Collections.unmodifiableMap(cells),List.copyOf(adapter.warnings));
+    }
+
+    private void writeUndeposited(Account account, Map<String,BigDecimal> cells) {
+        var opening=account.opening().stream().map(Entry::amount).reduce(BigDecimal.ZERO,BigDecimal::add);
+        cells.put("Accounts!C152",opening);
+        var columns=List.of("AR","AS","AT","AU","AV","AW","AX","AY","AZ","BA","BB","BC","BD");
+        for (int m=0;m<=lastMonth;m++) {
+            var cutoff=java.time.YearMonth.of(year,1).plusMonths(m-1).atEndOfMonth();
+            var remaining=opening;
+            var book=opening;
+            for (var entry:account.opening()) {
+                var event=entry.reversed()!=null ? entry.reversed() : entry.cleared();
+                if (event==null || event.isAfter(cutoff)) continue;
+                remaining=remaining.subtract(entry.amount());
+                if (entry.reversed()!=null) book=book.subtract(entry.amount());
+            }
+            // Ledger UC45 and subsequent months select issued, uncleared splits.
+            for (var entry:account.movements())
+                if (!entry.issued().isAfter(cutoff) && (entry.cleared()==null || entry.cleared().isAfter(cutoff)))
+                    book=book.add(entry.amount());
+            if (m>0) book=Rules.round(book);
+            var col="Accounts!"+"EFGHIJKLMNOPQ".charAt(m);
+            cells.put("Outstanding!"+columns.get(m)+"47",remaining);
+            cells.put(col+143,book);
+            cells.put(col+144,book.subtract(remaining));
+            cells.put(col+145,remaining);
+            var adjusted=Rules.round(book);
+            cells.put(col+146,adjusted);
+            cells.put(col+147,Rules.round(book.subtract(adjusted)));
+        }
     }
 
     private BigDecimal write(Account bank, Map<String,BigDecimal> cells) {
