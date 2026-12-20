@@ -8,13 +8,13 @@ Use JDK 21 and Maven 3.9. From this folder run
 
 ```sh
 mvn package
-java -jar target/sca-exchequer-0.6.0.jar summary
-java -jar target/sca-exchequer-0.6.0.jar lookup 'Ledger!U10'
-java -jar target/sca-exchequer-0.6.0.jar role 'Ledger!FP103'
-java -jar target/sca-exchequer-0.6.0.jar errors
-java -jar target/sca-exchequer-0.6.0.jar calculate examples/synthetic.txt
-java -jar target/sca-exchequer-0.6.0.jar statements examples/statements.txt
-java -jar target/sca-exchequer-0.6.0.jar schedules examples/schedules.txt
+java -jar target/sca-exchequer-0.7.0.jar summary
+java -jar target/sca-exchequer-0.7.0.jar lookup 'Ledger!U10'
+java -jar target/sca-exchequer-0.7.0.jar role 'Ledger!FP103'
+java -jar target/sca-exchequer-0.7.0.jar errors
+java -jar target/sca-exchequer-0.7.0.jar calculate examples/synthetic.txt
+java -jar target/sca-exchequer-0.7.0.jar statements examples/statements.txt
+java -jar target/sca-exchequer-0.7.0.jar schedules examples/schedules.txt
 ```
 
 The JAR runs with Java alone. The catalog holds 736,705 expanded formula texts from 19 sheets. Notes is the twentieth sheet and contains no formulas. The errors command lists seven explicit broken references. It does not evaluate formulas or detect propagated errors.
@@ -64,9 +64,9 @@ See [Cell inventory](docs/CELL-INVENTORY.md) for the role lookup, classification
 See [formula semantics and Jakarta ownership](docs/FORMULA-SEMANTICS.md). The family command returns the representative formula address, role and member rows. The clearing command is a read-only decision example taking issue date, clearing date (or an empty string) and cutoff.
 
 ```sh
-java -jar target/sca-exchequer-0.6.0.jar family 'Ledger!FP103'
-java -jar target/sca-exchequer-0.6.0.jar clearing 2026-09-29 2026-10-02 2026-09-30
-java -jar target/sca-exchequer-0.6.0.jar clearing 2026-09-29 2026-10-02 2026-12-31
+java -jar target/sca-exchequer-0.7.0.jar family 'Ledger!FP103'
+java -jar target/sca-exchequer-0.7.0.jar clearing 2026-09-29 2026-10-02 2026-09-30
+java -jar target/sca-exchequer-0.7.0.jar clearing 2026-09-29 2026-10-02 2026-12-31
 ```
 
 ## Start at a calculated destination
@@ -75,8 +75,16 @@ java -jar target/sca-exchequer-0.6.0.jar clearing 2026-09-29 2026-10-02 2026-12-
 
 ## Outstanding payments and deposits (0.6.0)
 
-Run `java -jar target/sca-exchequer-0.6.0.jar reconcile examples/reconcile.txt`. The September report includes an outgoing 15 that clears in October. Bank 150 less outstanding 15 gives cash 135 and a zero discrepancy. This is statement reconciliation, not automatic bank matching.
+Run `java -jar target/sca-exchequer-0.7.0.jar reconcile examples/reconcile.txt`. The September report includes an outgoing 15 that clears in October. Bank 150 less outstanding 15 gives cash 135 and a zero discrepancy. This is statement reconciliation, not automatic bank matching.
 
 Start from the schedules format. Replace Summary G/H13–15 and Outstanding AH57/AH60 with opening items (Outstanding rows 14–33, K signed amount, E reference, F statement date, L reversal date) and Ledger K bank timing, E clearing date and F reference. Supply Summary Y35, AB43 and AB42 for internal transfers and bad debt. Use ISO dates or whole Excel date serials. See [the trace and label conflict](docs/BACKWARD-TRACE.md).
 
 With the original private fixture, add `-Dscenario=true` to the private Maven test. This optional test checks that invalid E103 is identified, then simulates only that input as blank and checks the resulting register and statements. The original workbook remains unchanged.
+
+## Monthly bank report (0.7.0)
+
+Run `java -jar target/sca-exchequer-0.7.0.jar bank examples/bank.txt`. The [backward trace](docs/BANK-RECONCILIATION.md) explains the output and template exceptions. In the example an opening check clears in January. A split payment appears as outstanding in February and clears in March. Both months end with a ledger balance of 65.
+
+Supply a dedicated properties file with Summary H6/H7 for year and quarter, AE25 for current bank timing, and B19:B27 for active bank names. For bank one use Accounts C16/C17 for opening statement/book and F9:Q9 for January through December, stopping at the selected quarter. Shift the rows by 15 for each later bank. Every applicable balance is required, including zeros. Use Outstanding J/K/F/L on rows 14–33 and Ledger J/D/K/E/Q on rows 9–608. Enter magnitude in AH/BH/CH/DH and set the matching AJ/BJ/CJ/DJ expense category for an outgoing split. For noncurrent timing supply the corresponding AE24 or AE26 label. Use ISO dates or whole Excel 1900 serials.
+
+For bank one read X12 for the quarter-end difference and X13 for any difference through cutoff (1 means review). Differences and date warnings go to standard error. A successful run means the calculation finished. Review the flags before closing any period.

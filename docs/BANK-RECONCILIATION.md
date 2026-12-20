@@ -1,0 +1,30 @@
+# Monthly bank reconciliation
+
+## Start at the decision
+
+For account one at Q3, Accounts X12 selects N12, the September difference. X13 selects AM16, which remembers any unresolved month from opening through September. A zero in X12 alone cannot establish that all earlier statements balanced. Column D gives the business name for each row. Row 7 gives the month. The same layout repeats every 15 rows.
+
+    X12 → N12 → N11 → N9  (light-blue statement balance)
+                     → N10 → AM14 → Outstanding BA38 → V14 → L14 or F14
+                           → AM12 → Ledger UK36 → AB103 → U103 → E103
+              → N8  → E8 → C17 (opening ledger balance)
+                    → AE10:AM10 → Ledger UC9:UK9 → C, J, U, EH and UC23:UK23
+                    → AM12 → Ledger UK36
+
+Opening E12 compares the opening book balance C17 to the opening statement C16 plus signed opening items. The opening register is filtered by Outstanding J. Amount K is signed. Reversal L takes precedence over statement date F. For current movements, Ledger C sums the four signed splits. Ledger J selects the bank, D supplies issue month, K selects bank timing, E supplies statement month and Q supplies reversal month. The workbook uses U=0 and AB=13 as sentinels. Java keeps an absent date distinct from an invalid one.
+
+## Calculation for each bank and cutoff
+
+1. Add the current year's cleared transactions through the cutoff to opening book. Subtract reversed amounts through the cutoff, including reversals of opening items.
+2. Add current issued and uncleared amounts to get ledger balance. Use negative amounts for outgoing payments.
+3. Combine remaining opening items with current uncleared amounts, then add the result to the actual statement balance.
+4. Round ledger and adjusted bank balances to cents. Subtract adjusted bank from ledger. Preserve the difference and whether any earlier difference occurred.
+
+The same current outstanding total appears on both sides. A missing uncleared payment can leave this comparison balanced. Check the independent change-in-net-worth reconciliation too. In the private scenario, treating one malformed statement date as empty shifts September N8, N10 and N11 by the same payment amount. N12 stays unchanged. No bank entry is corrected by this calculation.
+
+## Decisions requiring review
+
+* Accounts N23 adds AE23:AM23 (opening reversals) to AE25:AM25. AE25 already reads Ledger UC10, which includes UC24, and both UC24 and AE23 read Outstanding AS50. Accounts N8 avoids the extra term. The Java calculation applies a reversal once, flags the later-block discrepancy and has a separate second-account test. Confirm the desired handling before using as an official report.
+* Accounts X55 points to row 56 (adjusted balance). This monthly view uses row 54 as the original statement and row 56 as the adjustment result. The legacy schedules command retains its existing template mapping.
+* The tenth block computes its own statement rather than accepting an independently supplied balance. It is outside this bank command. Use the outstanding schedule for undeposited funds.
+* The calculation uses each transaction's own dates, including the row 72 cases described in FORMULA-SEMANTICS.md. Early clearance is flagged. Java recognizes the transaction starting on its issue date. A reversal without a prior or simultaneous clearance requires review. This is a read-only calculation with no statement matching or persistence.

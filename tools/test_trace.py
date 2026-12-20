@@ -22,6 +22,12 @@ class BackwardTraceTest(unittest.TestCase):
         self.verify(('BalanceStmt','J37 J35 J33 J24 J15 I15 I12 I8'),
                     ('Summary','H13'),('Outstanding','AJ53 AI53 O43 K43 P43 Q42'))
 
+    def test_bank(self):
+        self.verify(("Accounts","X12 N12 N11 N9"))
+        self.verify(("Accounts","N12 N8 AM10"),("Ledger","UK9 U103 E103"))
+        self.verify(("Accounts","N12 N11 N10 AM12"),("Ledger","UK36 AB103 U103 E103"))
+        self.verify(("Accounts","N12 N11 N10 AM14"),("Outstanding","BA38 V14 U14 L14"))
+
     def test_parser(self):
         self.assertEqual(list(parents('Ledger','IF(A3="X99",\'Assets&Inventory\'!$AX$10,0)')),
                          ['Ledger!A3','Assets&Inventory!AX10'])
@@ -31,6 +37,8 @@ class BackwardTraceTest(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv('WORKBOOK'),'private workbook optional')
     def test_dynamic(self):
+        self.assertIn("Difference",self.trace.context("Accounts!N12"))
+        self.assertIn("visible light-blue",self.trace.label("Accounts!N9"))
         self.assertIn("Date Shows",self.trace.context("Ledger!E103"))
         self.assertIn("Undeposited Checks",self.trace.context("Outstanding!AJ54"))
         self.assertIn("Cash",self.trace.context("Summary!H14"))
