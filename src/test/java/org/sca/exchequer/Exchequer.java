@@ -7,7 +7,8 @@ import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.*;
 
 /** Exports reference formulas and checks cached workbook balances for tests. */
-public class Exchequer {
+public class Exchequer
+{
     /**
      * Sums cached numeric amounts using one-based worksheet coordinates. Blank cells
      * contribute zero and unexpected types identify the offending cell.
@@ -19,15 +20,17 @@ public class Exchequer {
      * @return sum of nonblank cached numeric amounts
      * @throws IllegalStateException if a nonblank cell lacks a cached numeric value
      */
-    static BigDecimal sum(Sheet s, int col, int first, int last) {
+    static BigDecimal sum(Sheet s, int col, int first, int last)
+    {
         BigDecimal total = BigDecimal.ZERO;
-        for (int r = first; r <= last; r++) {
-            XSSFCell c = (XSSFCell)s.getRow(r-1).getCell(col-1);
-            if (c == null || c.getCellType() == CellType.BLANK) continue;
-            var type = c.getCellType() == CellType.FORMULA
-                ? c.getCachedFormulaResultType() : c.getCellType();
+        for (int r = first; r <= last; r++)
+        {
+            XSSFCell c = (XSSFCell)s.getRow(r - 1).getCell(col - 1);
+            if (c == null || c.getCellType() == CellType.BLANK)
+                continue;
+            var type = c.getCellType() == CellType.FORMULA ? c.getCachedFormulaResultType() : c.getCellType();
             if (type != CellType.NUMERIC || c.getRawValue() == null)
-                throw new IllegalStateException("Check " + s.getSheetName()+"!"+c.getAddress());
+                throw new IllegalStateException("Check " + s.getSheetName() + "!" + c.getAddress());
             total = total.add(new BigDecimal(c.getRawValue()));
         }
         return total;
@@ -41,9 +44,9 @@ public class Exchequer {
      * @return assets less liabilities rounded to cents
      * @see #sum
      */
-    static BigDecimal worth(Sheet s, int col) {
-        return sum(s,col,15,23).subtract(sum(s,col,27,30))
-            .setScale(2,RoundingMode.HALF_UP);
+    static BigDecimal worth(Sheet s, int col)
+    {
+        return sum(s, col, 15, 23).subtract(sum(s, col, 27, 30)).setScale(2, RoundingMode.HALF_UP);
     }
     /**
      * Exports worksheet formulas to a new tab-separated file and checks reconciliation from
@@ -52,26 +55,30 @@ public class Exchequer {
      * @param args input workbook path followed by a new output file path
      * @throws Exception if the workbook cannot be processed or the export cannot be created
      */
-    public static void main(String[] args) throws Exception {
-        try (var in = Files.newInputStream(Path.of(args[0]));
-             var book = new XSSFWorkbook(in);
-             var out = Files.newBufferedWriter(Path.of(args[1]), StandardOpenOption.CREATE_NEW)) {
+    public static void main(String[] args) throws Exception
+    {
+        try (var in = Files.newInputStream(Path.of(args[0])); var book = new XSSFWorkbook(in);
+             var out = Files.newBufferedWriter(Path.of(args[1]), StandardOpenOption.CREATE_NEW))
+        {
             int count = 0;
-            for (Sheet s : book) for (Row row : s) for (Cell c : row) {
-                if (c.getCellType() != CellType.FORMULA) continue;
-                out.write(s.getSheetName()+"!"+c.getAddress()+"\t="+
-                    c.getCellFormula().replace("\n"," ").replace("\r"," "));
-                out.newLine();
-                count++;
-            }
-            System.out.println("Formulas: "+count);
+            for (Sheet s : book)
+                for (Row row : s)
+                    for (Cell c : row)
+                    {
+                        if (c.getCellType() != CellType.FORMULA)
+                            continue;
+                        out.write(s.getSheetName() + "!" + c.getAddress() +
+                                  "\t=" + c.getCellFormula().replace("\n", " ").replace("\r", " "));
+                        out.newLine();
+                        count++;
+                    }
+            System.out.println("Formulas: " + count);
             Sheet b = book.getSheet("BalanceStmt"), i = book.getSheet("IncomeStmt");
-            var change = worth(b,9).subtract(worth(b,8));
-            var income = sum(i,8,8,20).subtract(sum(i,8,39,43))
-                .setScale(2,RoundingMode.HALF_UP);
-            System.out.println("Net worth change: "+change);
-            System.out.println("Net income: "+income);
-            System.out.println("Difference: "+change.subtract(income));
+            var change = worth(b, 9).subtract(worth(b, 8));
+            var income = sum(i, 8, 8, 20).subtract(sum(i, 8, 39, 43)).setScale(2, RoundingMode.HALF_UP);
+            System.out.println("Net worth change: " + change);
+            System.out.println("Net income: " + income);
+            System.out.println("Difference: " + change.subtract(income));
         }
     }
 }

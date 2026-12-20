@@ -6,31 +6,36 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /** Checks statement classifications and monetary rounding. */
-class StatementsTest {
+class StatementsTest
+{
     /** Verifies that changing the merchant entity moves the expense without changing the total. */
-    @Test void merchantRemittanceChangesClassificationOnly() {
-        for (int flag : new int[]{0,1}) {
-            var inputs = Map.of("Summary!AB10", BigDecimal.valueOf(flag),
-                                "IncomeStmt!M33", BigDecimal.TEN);
+    @Test void merchantRemittanceChangesClassificationOnly()
+    {
+        for (int flag : java.util.List.of(0, 1))
+        {
+            var inputs = Map.of("MerchantSameEntity", BigDecimal.valueOf(flag),
+                                "CategoryActivityMerchantRemittance", BigDecimal.TEN);
             var result = Statements.calculate(k -> inputs.getOrDefault(k, BigDecimal.ZERO));
             assertEquals(191, result.size());
-            assertEquals(BigDecimal.valueOf(10*(1-flag)),result.get("IncomeStmt!H41"));
-            assertEquals(BigDecimal.valueOf(10*flag),result.get("IncomeStmt!H43"));
-            assertEquals(BigDecimal.TEN,result.get("IncomeStmt!H44"));
+            assertEquals(BigDecimal.valueOf(10 * (1 - flag)), result.get("Donations"));
+            assertEquals(BigDecimal.valueOf(10 * flag), result.get("OtherRemittances"));
+            assertEquals(BigDecimal.TEN, result.get("TotalExpenses"));
         }
     }
 
     /** Checks depreciation eligibility and rounding of statement amounts. */
-    @Test void depreciationAndRounding() {
-        var result = Statements.calculate(k -> switch (k) {
-            case "Assets&Inventory!BD2" -> BigDecimal.ONE;
-            case "Assets&Inventory!AY10" -> BigDecimal.TEN;
-            case "Summary!H32", "Summary!H33" -> new BigDecimal("-0.005");
-            case "BalanceStmt!I27" -> new BigDecimal("0.004");
+    @Test void depreciationAndRounding()
+    {
+        var result = Statements.calculate(k -> switch (k)
+        {
+            case "DepreciationEnabled" -> BigDecimal.ONE;
+            case "AssetTotalActivityDepreciation" -> BigDecimal.TEN;
+            case "SummaryClosingReceivables", "SummaryClosingPrepaidExpenses" -> new BigDecimal("-0.005");
+            case "ClosingNewsletterLiability" -> new BigDecimal("0.004");
             default -> BigDecimal.ZERO;
         });
-        assertEquals(BigDecimal.TEN,result.get("IncomeStmt!F39"));
-        assertEquals(new BigDecimal("-0.02"),result.get("BalanceStmt!J24"));
-        assertEquals(new BigDecimal("0.004"),result.get("BalanceStmt!J27"));
+        assertEquals(BigDecimal.TEN, result.get("ActivityExpenseTotal"));
+        assertEquals(new BigDecimal("-0.02"), result.get("ChangeTotalAssets"));
+        assertEquals(new BigDecimal("0.004"), result.get("ChangeNewsletterLiability"));
     }
 }

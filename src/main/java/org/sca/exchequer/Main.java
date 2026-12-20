@@ -1,5 +1,7 @@
 package org.sca.exchequer;
 
+import static org.sca.exchequer.WorkbookNames.*;
+
 import java.io.*;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -7,7 +9,41 @@ import java.nio.file.*;
 import java.util.*;
 
 /** Command-line access to workbook catalogs and accounting calculations. */
-public final class Main {
+public final class Main
+{
+    /**
+     * Resolves named inputs once and rejects aliases that would overwrite the same amount.
+     * @param values properties to normalize to symbolic keys
+     * @return whether results should use purpose names
+     * @throws IllegalArgumentException if two keys identify one field or a name is unknown
+     */
+    static boolean normalize(Properties values)
+    {
+        boolean named = false;
+        var normalized = new Properties();
+        for (String key : values.stringPropertyNames())
+        {
+            boolean address = key.contains("!");
+            String field = address ? name(key) : name(cell(key));
+            if (normalized.putIfAbsent(field, values.getProperty(key)) != null)
+                throw new IllegalArgumentException("Duplicate input for " + field);
+            named |= !address;
+        }
+        values.clear();
+        values.putAll(normalized);
+        return named;
+    }
+
+    /**
+     * Prints amounts using the same vocabulary as the input file.
+     * @param results calculated amounts keyed by accounting name
+     * @param named whether to retain symbolic keys in the output
+     */
+    private static void print(Map<String, BigDecimal> results, boolean named)
+    {
+        results.forEach((k, v) -> System.out.println((named ? k : cell(k)) + "=" + v.toPlainString()));
+    }
+
     /**
      * Dispatches a worksheet query or reporting command and writes results to standard output.
      * <p>Bank reports send review warnings to standard error. A successful calculation can
@@ -18,91 +54,143 @@ public final class Main {
      * @see BankReport#read
      * @see Schedules#reconcile
      */
-    public static void main(String[] args) throws IOException {
+    public static void main(String[] args) throws IOException
+    {
         String command = args.length == 0 ? "summary" : args[0];
-        if (command.equals("bank") && args.length==2) {
-            var values=new Properties();
-            try (var reader=Files.newBufferedReader(Path.of(args[1]))) { values.load(reader); }
-            var unused=new TreeSet<>(values.stringPropertyNames());
-            var report=BankReport.read(key -> {
+        if (command.equals("names") && args.length == 1)
+        {
+            bindings().forEach((name, address) -> System.out.println(name + "=" + address));
+            return;
+        }
+        if (command.equals("ranges") && args.length == 1)
+        {
+            ranges().forEach(System.out::println);
+            return;
+        }
+        if (command.equals("range") && args.length == 2)
+        {
+            for (String member : range(args[1]))
+                System.out.println(name(member) + "=" + member);
+            return;
+        }
+        if (args.length == 2 && Set.of("lookup", "role", "family").contains(command) &&
+            !args[1].contains("!"))
+            args[1] = cell(args[1]);
+        if (command.equals("bank") && args.length == 2)
+        {
+            var values = new Properties();
+            try (var reader = Files.newBufferedReader(Path.of(args[1])))
+            {
+                values.load(reader);
+            }
+            boolean named = normalize(values);
+            var unused = new TreeSet<>(values.stringPropertyNames());
+            var report = BankReport.read(key ->
+            {
                 unused.remove(key);
                 return values.getProperty(key);
             });
-            if (!unused.isEmpty()) throw new IllegalArgumentException("Unexpected bank inputs: "+unused);
-            report.cells().forEach((k,v) -> System.out.println(k+"="+v.toPlainString()));
+            if (!unused.isEmpty())
+                throw new IllegalArgumentException("Unexpected bank inputs: " + unused);
+            print(report.cells(), named);
             report.warnings().forEach(System.err::println);
             return;
         }
-        if (command.equals("family") && args.length == 2) {
+        if (command.equals("family") && args.length == 2)
+        {
             System.out.println(FormulaFamily.lookup(args[1]));
             return;
         }
-        if (command.equals("clearing") && args.length == 4) {
+        if (command.equals("clearing") && args.length == 4)
+        {
             var decision = ClearingReview.review(args[1], args[2], java.time.LocalDate.parse(args[3]));
             System.out.println(decision.status().map(Enum::name).orElse(decision.action().name()));
             return;
         }
-        if (command.equals("role") && args.length == 2) {
+        if (command.equals("role") && args.length == 2)
+        {
             System.out.println(Architecture.lookup(args[1]));
             return;
         }
-        if ((command.equals("reconcile") || command.equals("schedules") || command.equals("calculate") || command.equals("statements")) && args.length == 2) {
+        if ((command.equals("reconcile") || command.equals("schedules") || command.equals("calculate") ||
+             command.equals("statements")) &&
+            args.length == 2)
+        {
             var values = new Properties();
-            try (var reader = Files.newBufferedReader(Path.of(args[1]))) {
+            try (var reader = Files.newBufferedReader(Path.of(args[1])))
+            {
                 values.load(reader);
             }
-            if (command.equals("schedules") || command.equals("reconcile")) {
+            boolean named = normalize(values);
+            if (command.equals("schedules") || command.equals("reconcile"))
+            {
                 var unused = new TreeSet<>(values.stringPropertyNames());
-                java.util.function.Function<String,String> source = key -> {
+                java.util.function.Function<String, String> source = key ->
+                {
                     unused.remove(key);
                     return values.getProperty(key);
                 };
-                var results = command.equals("reconcile") ? Schedules.reconcile(source) : Schedules.calculate(source);
+                var results = command.equals("reconcile") ? Schedules.reconcile(source)
+                                                          : Schedules.calculate(source);
                 if (!unused.isEmpty())
                     throw new IllegalArgumentException("Unexpected or inactive inputs: " + unused);
-                results.forEach((k,v) -> System.out.println(k+"="+v.toPlainString()));
+                print(results, named);
                 return;
             }
-            java.util.function.Function<String, BigDecimal> read = key -> {
+            java.util.function.Function<String, BigDecimal> read = key ->
+            {
                 String text = values.getProperty(key);
-                if (text == null) throw new IllegalArgumentException("Missing input " + key);
+                if (text == null)
+                    throw new IllegalArgumentException("Missing input " + key);
                 return new BigDecimal(text.trim());
             };
-            (command.equals("statements") ? Statements.calculate(read) : Rules.calculate(read)).forEach((key, value) -> System.out.println(key + "=" + value.toPlainString()));
+            print(command.equals("statements") ? Statements.calculate(read) : Rules.calculate(read), named);
             return;
         }
-        if (!Set.of("summary","lookup","errors").contains(command)
-                || (command.equals("lookup") ? args.length != 2 : args.length > 1)) {
-            throw new IllegalArgumentException("Use bank FILE, family Sheet!A1, clearing ISSUED CLEARED CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules FILE, statements FILE or calculate FILE");
+        if (!Set.of("summary", "lookup", "errors").contains(command) ||
+            (command.equals("lookup") ? args.length != 2 : args.length > 1))
+        {
+            throw new IllegalArgumentException(
+                    "Use names, ranges, range NAME, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
+                    + "CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules "
+                    + "FILE, statements FILE or calculate FILE");
         }
-        var counts = new LinkedHashMap<String,Integer>();
+        var counts = new LinkedHashMap<String, Integer>();
         int total = 0, errors = 0;
         try (var reader = new BufferedReader(new InputStreamReader(
-                Main.class.getResourceAsStream("/formulas.tsv"), StandardCharsets.UTF_8))) {
+                     Main.class.getResourceAsStream("/formulas.tsv"), StandardCharsets.UTF_8)))
+        {
             String line;
-            while ((line = reader.readLine()) != null) {
+            while ((line = reader.readLine()) != null)
+            {
                 int tab = line.indexOf('\t');
-                if (command.equals("lookup")) {
-                    if (line.substring(0,tab).equalsIgnoreCase(args[1])) {
+                if (command.equals("lookup"))
+                {
+                    if (line.substring(0, tab).equalsIgnoreCase(args[1]))
+                    {
                         System.out.println(line);
                         return;
                     }
                     continue;
                 }
                 total++;
-                counts.merge(line.substring(0,line.indexOf('!')),1,Integer::sum);
-                if (line.contains("#REF!")) {
+                counts.merge(line.substring(0, line.indexOf('!')), 1, Integer::sum);
+                if (line.contains("#REF!"))
+                {
                     errors++;
-                    if (command.equals("errors")) System.out.println(line);
+                    if (command.equals("errors"))
+                        System.out.println(line);
                 }
             }
         }
-        if (command.equals("lookup")) throw new IllegalArgumentException("No formula at "+args[1]);
-        if (command.equals("summary")) {
-            counts.putIfAbsent("Notes",0);
-            counts.forEach((name,n) -> System.out.println(name+" "+n));
-            System.out.println("Formula cells: "+total);
+        if (command.equals("lookup"))
+            throw new IllegalArgumentException("No formula at " + args[1]);
+        if (command.equals("summary"))
+        {
+            counts.putIfAbsent("Notes", 0);
+            counts.forEach((name, n) -> System.out.println(name + " " + n));
+            System.out.println("Formula cells: " + total);
         }
-        System.out.println("Formulas containing #REF!: "+errors);
+        System.out.println("Formulas containing #REF!: " + errors);
     }
 }
