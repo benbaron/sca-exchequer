@@ -8,6 +8,25 @@ import java.util.*;
  */
 public final class WorkbookNames
 {
+    /** Maps compact lot rows separately from the source inventory identifiers. */
+    private static void propertySchedules()
+    {
+        for (String pair : List.of("AU StockOpeningCost", "AV StockOpeningUnits",
+                "AW StockClosingCost", "AX StockClosingUnits", "BG EquipmentUnits",
+                "BH EquipmentLife", "BJ EquipmentOpeningCost", "BK EquipmentPriorDepreciation",
+                "BL EquipmentClosingCost", "BM EquipmentCharge", "BN EquipmentRetiredDepreciation",
+                "BO EquipmentClosingDepreciation"))
+        {
+            String[] parts = pair.split(" ");
+            String column = "WorkbookTables!" + parts[0];
+            series(parts[1], column, 13, 521);
+            if (parts[1].startsWith("Stock"))
+                bind(parts[1] + "Total", column + 9);
+            else if (!parts[1].equals("EquipmentUnits") && !parts[1].equals("EquipmentLife"))
+                bind(parts[1] + "Total", column + 8);
+        }
+    }
+
     /** All bindings belong to the reference template. */
     private WorkbookNames()
     {
@@ -212,6 +231,7 @@ public final class WorkbookNames
         assetSources();
         liabilitySources();
         openItems();
+        propertySchedules();
     }
 
     /** Binds the eight entry sections and their calculated subtotals. */

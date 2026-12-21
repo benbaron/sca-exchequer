@@ -105,6 +105,8 @@ public class RulesTest
                     check(value.compareTo(read.apply(field)) == 0, field);
             });
             var registers = new Registers(new Schedules(source));
+            AssetReport.property(source).amounts().forEach((field, amount) ->
+                    check(amount.compareTo(read.apply(field)) == 0, field));
             AssetReport.inventoryRegister(source).amounts().forEach((field, amount) ->
                     check(amount.compareTo(read.apply(field)) == 0, field));
             registers.transactions().amounts().forEach((field, amount) ->

@@ -224,6 +224,27 @@ java -jar target/sca-exchequer-0.7.0.jar supplies examples/holdings.txt
 java -jar target/sca-exchequer-0.7.0.jar inventory examples/holdings.txt
 ```
 
+## Property support schedules
+
+Run `java -jar target/sca-exchequer-0.7.0.jar property examples/property.txt`.
+The tab-separated report groups inventory and regalia under Stock, followed
+by five- and seven-year Equipment. Item keeps the original lot identifier
+even when the schedule skips unused positions. Use the inventory command
+to trace purchases and sales behind each lot.
+
+For the example tent, four sections cost 400. One section retires in August.
+In Q2 the cost is still 400. In Q3 the three remaining sections carry 300
+and the retirement removes 20 of prior depreciation. Q4 charges 32% of 300,
+or 96. Closing depreciation is 156, comprising 60 carried forward plus 96.
+The fully depreciated trailer has a Q4 charge of zero.
+
+Before Q4 the report leaves stock closing units and cost, equipment charge
+and equipment closing depreciation blank. Equipment closing cost and units
+remain visible. ReleasedCost is the original basis removed without a sale.
+RetiredDepreciation is the prior depreciation on those units. The view
+uses the statement cutoff for acquisitions and releases and includes two
+extra release columns for tracing. It does not write back to the workbook.
+
 ## Validate a return
 
 Run `java -jar target/sca-exchequer-0.7.0.jar validate examples/validation.txt`
