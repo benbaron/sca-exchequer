@@ -33,8 +33,9 @@ record FormulaFamily(String sheet, String column, String role, String sample, in
                 .skip(1)
                 .map(line ->
                 {
-                    var f = line.split("\t");
-                    return new FormulaFamily(f[0], f[1], f[2], f[3], Integer.parseInt(f[4]), f[5]);
+                    var columns = line.split("\t");
+                    return new FormulaFamily(columns[0], columns[1], columns[2], columns[3],
+                                             Integer.parseInt(columns[4]), columns[5]);
                 })
                 .onClose(() ->
                 {
@@ -42,9 +43,9 @@ record FormulaFamily(String sheet, String column, String role, String sample, in
                     {
                         reader.close();
                     }
-                    catch (IOException e)
+                    catch (IOException exception)
                     {
-                        throw new UncheckedIOException(e);
+                        throw new UncheckedIOException(exception);
                     }
                 });
     }
@@ -53,15 +54,16 @@ record FormulaFamily(String sheet, String column, String role, String sample, in
      * Tests a one-based row against the family's comma-separated single rows and inclusive
      * ranges.
      *
-     * @param row one-based worksheet row
+     * @param worksheetRow one-based worksheet row
      * @return true if any recorded span includes the row
      */
-    boolean containsRow(int row)
+    boolean containsRow(int worksheetRow)
     {
         for (String span : rows.split(","))
         {
             var ends = span.split("-");
-            if (row >= Integer.parseInt(ends[0]) && row <= Integer.parseInt(ends[ends.length - 1]))
+            if (worksheetRow >= Integer.parseInt(ends[0]) &&
+                worksheetRow <= Integer.parseInt(ends[ends.length - 1]))
                 return true;
         }
         return false;
@@ -78,16 +80,17 @@ record FormulaFamily(String sheet, String column, String role, String sample, in
      */
     static FormulaFamily findFamily(String address)
     {
-        var m = ADDRESS.matcher(address);
-        if (!m.matches())
+        var addressMatch = ADDRESS.matcher(address);
+        if (!addressMatch.matches())
             throw new IllegalArgumentException("Expected Sheet!A1");
-        int row = Integer.parseInt(m.group(3));
+        int worksheetRow = Integer.parseInt(addressMatch.group(3));
         try (var data = streamFamilies())
         {
             return data
-                    .filter(f
-                            -> f.sheet.equalsIgnoreCase(m.group(1)) &&
-                                       f.column.equalsIgnoreCase(m.group(2)) && f.containsRow(row))
+                    .filter(formulaFamily
+                            -> formulaFamily.sheet.equalsIgnoreCase(addressMatch.group(1)) &&
+                                       formulaFamily.column.equalsIgnoreCase(addressMatch.group(2)) &&
+                                       formulaFamily.containsRow(worksheetRow))
                     .findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("No formula at " + address));
         }

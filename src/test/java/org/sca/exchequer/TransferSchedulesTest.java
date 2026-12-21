@@ -80,7 +80,7 @@ class TransferSchedulesTest
         var result = buildReport();
         assertEquals(0, result.amounts().get("TransferKingdomOutTotal").signum());
         assertEquals(77, result.amounts().get("TransferExternalOutTotal").intValueExact());
-        assertTrue(result.warnings().stream().anyMatch(w -> w.contains("Split4Amount_6")));
+        assertTrue(result.warnings().stream().anyMatch(warning -> warning.contains("Split4Amount_6")));
     }
 
     /** A noncorporate outgoing transfer retains its own counterparty and issue date. */

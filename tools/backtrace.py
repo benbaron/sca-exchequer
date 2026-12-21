@@ -17,22 +17,22 @@ NS = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 
 def split_address(cell):
     """Split an uppercase A1 address into column letters and a one-based row."""
-    col,row = re.fullmatch(r'([A-Z]+)([0-9]+)',cell).groups()
-    return col,int(row)
+    column,row = re.fullmatch(r'([A-Z]+)([0-9]+)',cell).groups()
+    return column,int(row)
 
-def get_column_number(col):
+def get_column_number(column):
     """Convert Excel column letters to a one-based column number."""
-    n=0
-    for c in col:
-        n=n*26+ord(c)-64
-    return n
+    column_number=0
+    for letter in column:
+        column_number=column_number*26+ord(letter)-64
+    return column_number
 
 def find_parents(sheet, formula):
     """Yield qualified cell and range references while ignoring quoted formula strings."""
     code=STRING.sub(' ',formula).replace('$','')
-    for m in REF.finditer(code):
-        name=m[1][:-1].strip("'") if m[1] else sheet
-        yield name+'!'+m[2]+(':'+m[3] if m[3] else '')
+    for reference_match in REF.finditer(code):
+        name=reference_match[1][:-1].strip("'") if reference_match[1] else sheet
+        yield name+'!'+reference_match[2]+(':'+reference_match[3] if reference_match[3] else '')
 
 def covers_target(edge, target):
     """Check whether a dependency names the target or contains it within a same-sheet range."""
@@ -42,20 +42,21 @@ def covers_target(edge, target):
     owner,key=target.split('!')
     if sheet!=owner:
         return False
-    (a,x),(b,y)=map(split_address,area.split(':'))
-    c,r=split_address(key)
-    return get_column_number(a)<=get_column_number(c)<=get_column_number(b) and x<=r<=y
+    (first_column,first_row),(last_column,last_row)=map(split_address,area.split(':'))
+    column,row_number=split_address(key)
+    return (get_column_number(first_column) <= get_column_number(column) <= get_column_number(last_column)
+            and first_row <= row_number <= last_row)
 
 class WorkbookEvidence:
     def __init__(self,path,sheets):
         """Open the workbook, verify sheet order and load shared strings and fill identifiers."""
         self.zip=zipfile.ZipFile(path)
-        self.sheets=[s.get('name') for s in ET.fromstring(self.zip.read('xl/workbook.xml')).iter(NS+'sheet')]
+        self.sheets=[sheet_node.get('name') for sheet_node in ET.fromstring(self.zip.read('xl/workbook.xml')).iter(NS+'sheet')]
         if self.sheets!=sheets:
             raise ValueError('Expected reference worksheet order')
-        self.shared=[''.join(x.itertext()) for x in ET.fromstring(self.zip.read('xl/sharedStrings.xml'))]
+        self.shared=[''.join(string_node.itertext()) for string_node in ET.fromstring(self.zip.read('xl/sharedStrings.xml'))]
         styles=ET.fromstring(self.zip.read('xl/styles.xml'))
-        self.fills=[int(x.get('fillId','0')) for x in styles.find(NS+'cellXfs')]
+        self.fills=[int(style.get('fillId','0')) for style in styles.find(NS+'cellXfs')]
 
     @lru_cache(maxsize=4)
     def load_sheet(self,sheet):
@@ -70,15 +71,15 @@ class WorkbookEvidence:
                 if node.tag!=NS+'row':
                     continue
                 row_hidden=node.get('hidden') in ('1','true')
-                for c in node.iter(NS+'c'):
-                    v=c.findtext(NS+'v')
-                    if c.get('t')=='s' and v:
-                        v=self.shared[int(v)]
-                    blue=self.fills[int(c.get('s','0'))] in (9,10)
-                    if v or blue:
-                        key=c.get('r')
+                for cell_node in node.iter(NS+'c'):
+                    cached_value=cell_node.findtext(NS+'v')
+                    if cell_node.get('t')=='s' and cached_value:
+                        cached_value=self.shared[int(cached_value)]
+                    blue=self.fills[int(cell_node.get('s','0'))] in (9,10)
+                    if cached_value or blue:
+                        key=cell_node.get('r')
                         visible=blue and not row_hidden and get_column_number(split_address(key)[0]) not in hidden
-                        data[key]=(v,visible,c.find(NS+'f') is not None)
+                        data[key]=(cached_value,visible,cell_node.find(NS+'f') is not None)
                 node.clear()
         return data
 
@@ -87,24 +88,24 @@ class WorkbookEvidence:
         sheet,cell=key.split('!')
         return self.load_sheet(sheet).get(cell,(None,False,False))
 
-def resolve_reference(sheet,expr,read):
+def resolve_reference(sheet,expression,read):
     """Resolve a simple INDIRECT concatenation from literals and cached cells, or return None."""
     pieces=[]
-    for term in expr.replace('$','').split('&'):
+    for term in expression.replace('$','').split('&'):
         term=term.strip()
         if STRING.fullmatch(term):
             pieces.append(term[1:-1])
             continue
-        m=REF.fullmatch(term)
-        if not m or m[3]:
+        reference_match=REF.fullmatch(term)
+        if not reference_match or reference_match[3]:
             return None
         value=read(next(find_parents(sheet,term)))[0]
         if not value or value.startswith('#'):
             return None
         pieces.append(value)
     target=''.join(pieces)
-    m=REF.fullmatch(target)
-    return next(find_parents(sheet,target)) if m else None
+    reference_match=REF.fullmatch(target)
+    return next(find_parents(sheet,target)) if reference_match else None
 
 class FormulaTrace:
     def __init__(self,path=None):
@@ -131,8 +132,8 @@ class FormulaTrace:
         if '#REF!' in formula:
             notes.append('broken reference')
         expressions=DYNAMIC.findall(formula)
-        for expr in expressions:
-            target=resolve_reference(sheet,expr,self.book.read_cell) if self.book else None
+        for expression in expressions:
+            target=resolve_reference(sheet,expression,self.book.read_cell) if self.book else None
             if target and target.split('!')[0] in self.sheets:
                 notes.append('cached INDIRECT -> '+target)
                 edges.append(target)
@@ -147,24 +148,24 @@ class FormulaTrace:
         if not self.book or ':' in key:
             return ''
         sheet,cell=key.split('!')
-        c,r=split_address(cell)
+        column,row_number=split_address(cell)
         anchors=[]
-        if sheet=='Ledger' and 9<=r<=608 and get_column_number(c)<=get_column_number('DM'):
-            anchors=[c+'6',c+'7']
-        elif sheet=="Accounts" and 5<=get_column_number(c)<=17 and 8<=r<=133 and (r-8)%15<=5:
-            base=8+15*((r-8)//15)
-            anchors=["D"+str(r),c+str(base-1)]
+        if sheet=='Ledger' and 9<=row_number<=608 and get_column_number(column)<=get_column_number('DM'):
+            anchors=[column+'6',column+'7']
+        elif sheet=="Accounts" and 5<=get_column_number(column)<=17 and 8<=row_number<=133 and (row_number-8)%15<=5:
+            first_account_row=8+15*((row_number-8)//15)
+            anchors=["D"+str(row_number),column+str(first_account_row-1)]
         elif sheet=='Outstanding':
-            if 14<=r<=33 and get_column_number(c)<=13:
-                anchors=['B4',c+'12',c+'13']
-            elif 41<=r<=325 and get_column_number(c)<=13:
-                anchors=['B37',c+'39',c+'40']
-            elif 53<=r<=55 and c in ('AG','AH','AI','AJ'):
-                anchors=['AF'+str(r),c+'51',c+'52']
-        elif sheet=='Summary' and c in 'GHI' and 13<=r<=15:
-            anchors=['B'+str(r)]
-        elif sheet=='BalanceStmt' and c in 'HIJ' and 8<=r<=10:
-            anchors=['C'+str(r)]
+            if 14<=row_number<=33 and get_column_number(column)<=13:
+                anchors=['B4',column+'12',column+'13']
+            elif 41<=row_number<=325 and get_column_number(column)<=13:
+                anchors=['B37',column+'39',column+'40']
+            elif 53<=row_number<=55 and column in ('AG','AH','AI','AJ'):
+                anchors=['AF'+str(row_number),column+'51',column+'52']
+        elif sheet=='Summary' and column in 'GHI' and 13<=row_number<=15:
+            anchors=['B'+str(row_number)]
+        elif sheet=='BalanceStmt' and column in 'HIJ' and 8<=row_number<=10:
+            anchors=['C'+str(row_number)]
         labels=[]
         for anchor in anchors:
             value=self.book.read_cell(sheet+'!'+anchor)[0]
@@ -185,9 +186,9 @@ class FormulaTrace:
         if key in self.formulas:
             return self.formulas[key]
         sheet,cell=key.split('!')
-        c,r=split_address(cell)
-        for lo,hi,roles in self.roles.get((sheet,c),[]):
-            if lo<=r<=hi:
+        column,row_number=split_address(cell)
+        for first_row,last_row,roles in self.roles.get((sheet,column),[]):
+            if first_row<=row_number<=last_row:
                 if self.book:
                     _,visible,is_formula=self.book.read_cell(key)
                     if visible and not is_formula:
@@ -214,7 +215,7 @@ class FormulaTrace:
                 break
             edges,notes=self.find_dependencies(key)
             target=keys[index+1]
-            if not any(covers_target(e,target) for e in edges):
+            if not any(covers_target(dependency,target) for dependency in edges):
                 raise ValueError(f'No verified edge {key} <- {target} {notes}')
             for note in notes:
                 print('  '+note)

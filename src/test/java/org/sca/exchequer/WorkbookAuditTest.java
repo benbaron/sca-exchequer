@@ -37,8 +37,8 @@ class WorkbookAuditTest
             assertEquals(5, cells.length, line);
             String name = cells[1].replace("`", "").strip();
             assertTrue(reviewed.add(name), name);
-            for (int i = 2; i < cells.length; i++)
-                assertFalse(cells[i].isBlank(), name);
+            for (int columnIndex = 2; columnIndex < cells.length; columnIndex++)
+                assertFalse(cells[columnIndex].isBlank(), name);
         }
         assertEquals(sheets, reviewed);
     }
@@ -48,11 +48,12 @@ class WorkbookAuditTest
     {
         var input = Map.of("ClosingCash", new BigDecimal("0.004"),
                            "ClosingOtherAssets", new BigDecimal("0.004"));
-        Function<String, BigDecimal> read = key -> input.getOrDefault(key, ZERO);
+        Function<String, BigDecimal> readAmount = fieldName -> input.getOrDefault(fieldName, ZERO);
         assertEquals(new BigDecimal("0.01"),
-                     ConsolidatedReport.consolidateStatements(read).get("ConsolidatedDifference"));
-        assertEquals(new BigDecimal("0.00"),
-                     StatementCalculations.calculateStatementTotals(read).get("ReconciliationDifference"));
+                     ConsolidatedReport.consolidateStatements(readAmount).get("ConsolidatedDifference"));
+        assertEquals(
+                new BigDecimal("0.00"),
+                StatementCalculations.calculateStatementTotals(readAmount).get("ReconciliationDifference"));
     }
 
     /** Gross and cost components replace their net line exactly once. */
@@ -62,7 +63,8 @@ class WorkbookAuditTest
                            "IncomeAdvertising", BigDecimal.valueOf(9), "IncomeInventorySalesGross",
                            BigDecimal.valueOf(5), "IncomeInventorySalesCost", BigDecimal.valueOf(2),
                            "ActivityExpenseSupplies", BigDecimal.valueOf(2), "Donations", BigDecimal.ONE);
-        var actual = ConsolidatedReport.consolidateStatements(key -> input.getOrDefault(key, ZERO));
+        var actual =
+                ConsolidatedReport.consolidateStatements(fieldName -> input.getOrDefault(fieldName, ZERO));
         assertEquals(BigDecimal.valueOf(9), actual.get("ConsolidatedNetIncome"));
         assertEquals(BigDecimal.valueOf(2).negate(), actual.get("ConsolidatedIncomeInventorySalesCost"));
         actual.keySet().forEach(WorkbookNames::resolveCell);

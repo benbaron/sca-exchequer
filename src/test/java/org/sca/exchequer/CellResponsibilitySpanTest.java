@@ -24,17 +24,17 @@ class CellResponsibilitySpanTest
             String line;
             while ((line = reader.readLine()) != null)
             {
-                var a = CellResponsibilitySpan.parseSpan(line);
-                sheets.add(a.sheet());
-                var col = a.sheet() + "!" + a.column();
-                assertTrue(a.first() > ends.getOrDefault(col, 0), col);
-                ends.put(col, a.last());
-                int count = a.last() - a.first() + 1;
+                var span = CellResponsibilitySpan.parseSpan(line);
+                sheets.add(span.sheet());
+                var columnKey = span.sheet() + "!" + span.column();
+                assertTrue(span.first() > ends.getOrDefault(columnKey, 0), columnKey);
+                ends.put(columnKey, span.last());
+                int count = span.last() - span.first() + 1;
                 assertTrue(count > 0);
                 cells += count;
-                if (a.kind().equals("formula"))
+                if (span.kind().equals("formula"))
                     formulas += count;
-                if (a.evidence().contains("broken"))
+                if (span.evidence().contains("broken"))
                     broken += count;
             }
         }

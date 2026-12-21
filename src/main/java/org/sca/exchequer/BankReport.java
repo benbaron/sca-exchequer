@@ -12,7 +12,7 @@ import static org.sca.exchequer.BankReconciliation.*;
 final class BankReport
 {
     private final Function<String, String> source;
-    private final int year, lastMonth;
+    private final int reportingYear, lastReportingMonth;
     private final Map<String, BankAccount> accounts = new LinkedHashMap<>();
     /**
      * Movements grouped by the original account position.
@@ -35,68 +35,68 @@ final class BankReport
     private BankReport(Function<String, String> source)
     {
         this.source = source;
-        year = readAmount("ReportingYear", true).intValueExact();
+        reportingYear = readAmount("ReportingYear", true).intValueExact();
         int quarter = readAmount("ReportingQuarter", true).intValueExact();
-        if (year < 1901 || year > 9999 || quarter < 1 || quarter > 4)
+        if (reportingYear < 1901 || reportingYear > 9999 || quarter < 1 || quarter > 4)
             throw new IllegalArgumentException("Invalid year or quarter");
-        lastMonth = quarter * 3;
+        lastReportingMonth = quarter * 3;
     }
 
     /**
      * Reads an accounting field as text, treating a missing cell as an empty string.
      *
-     * @param key accounting field name of the source cell
+     * @param fieldName accounting field name of the source cell
      * @return cell text, or an empty string for an absent cell
      */
-    private String readText(String key)
+    private String readText(String fieldName)
     {
-        return Objects.requireNonNullElse(source.apply(key), "");
+        return Objects.requireNonNullElse(source.apply(fieldName), "");
     }
     /**
      * Parses a decimal without rounding. Only optional blanks become zero, since a missing
      * bank statement must be distinguishable from a reported zero balance.
      *
-     * @param key accounting field name of the source cell
+     * @param fieldName accounting field name of the source cell
      * @param required whether a blank amount must be rejected
      * @return parsed amount or zero for an optional blank
      * @throws IllegalArgumentException if a required value is missing or an amount is malformed
      */
-    private BigDecimal readAmount(String key, boolean required)
+    private BigDecimal readAmount(String fieldName, boolean required)
     {
-        var raw = readText(key);
-        if (raw.isEmpty() && !required)
+        var rawValue = readText(fieldName);
+        if (rawValue.isEmpty() && !required)
             return BigDecimal.ZERO;
         try
         {
-            return new BigDecimal(raw);
+            return new BigDecimal(rawValue);
         }
-        catch (NumberFormatException e)
+        catch (NumberFormatException exception)
         {
-            throw new IllegalArgumentException("Missing or invalid amount at " + key);
+            throw new IllegalArgumentException("Missing or invalid amount at " + fieldName);
         }
     }
     /**
      * Reads an optional ISO date or whole Excel serial using the workbook's 1900 date system.
      * Invalid input identifies the source cell.
      *
-     * @param key accounting field name of the source cell
+     * @param fieldName accounting field name of the source cell
      * @return calendar date, or {@code null} for a blank cell
      * @throws IllegalArgumentException if the cell contains an invalid date
      */
-    private LocalDate readDate(String key)
+    private LocalDate readDate(String fieldName)
     {
-        var raw = readText(key);
-        if (raw.isEmpty())
+        var rawValue = readText(fieldName);
+        if (rawValue.isEmpty())
             return null;
         try
         {
-            return raw.contains("-")
-                    ? LocalDate.parse(raw)
-                    : LocalDate.of(1899, 12, 30).plusDays(new BigDecimal(raw).longValueExact());
+            return rawValue.contains("-")
+                    ? LocalDate.parse(rawValue)
+                    : LocalDate.of(1899, 12, 30).plusDays(new BigDecimal(rawValue).longValueExact());
         }
-        catch (RuntimeException e)
+        catch (RuntimeException exception)
         {
-            throw new IllegalArgumentException("Invalid date at " + key);
+            throw new IllegalArgumentException("Invalid date at " + fieldName);
         }
     }
 
@@ -104,15 +104,15 @@ final class BankReport
      * Resolves an account reference by trimmed, case-insensitive name and rejects references
      * outside the configured account slots.
      *
-     * @param key accounting field name of the source cell
+     * @param fieldName accounting field name of the source cell
      * @return configured account matching the referenced name
      * @throws IllegalArgumentException if the account name is unknown
      */
-    private BankAccount resolveAccount(String key)
+    private BankAccount resolveAccount(String fieldName)
     {
-        var result = accounts.get(readText(key).strip().toLowerCase(Locale.ROOT));
+        var result = accounts.get(readText(fieldName).strip().toLowerCase(Locale.ROOT));
         if (result == null)
-            throw new IllegalArgumentException("Unknown bank at " + key);
+            throw new IllegalArgumentException("Unknown bank at " + fieldName);
         return result;
     }
 
@@ -128,76 +128,81 @@ final class BankReport
      */
     private void loadTransactions()
     {
-        for (int n = 0; n < 10; n++)
+        for (int bankIndex = 0; bankIndex < 10; bankIndex++)
         {
-            String name = readText(getFields("AccountName").get(n)).strip().toLowerCase(Locale.ROOT);
+            String name = readText(getFields("AccountName").get(bankIndex)).strip().toLowerCase(Locale.ROOT);
             if (name.isEmpty() || name.equals("-"))
                 continue;
-            if (accounts.putIfAbsent(name, new BankAccount(n, new ArrayList<>(), new ArrayList<>())) != null)
-                throw new IllegalArgumentException("Duplicate bank at " + getFields("AccountName").get(n));
+            if (accounts.putIfAbsent(
+                        name, new BankAccount(bankIndex, new ArrayList<>(), new ArrayList<>())) != null)
+                throw new IllegalArgumentException("Duplicate bank at " +
+                                                   getFields("AccountName").get(bankIndex));
         }
         if (accounts.isEmpty())
             throw new IllegalArgumentException("Supply bank names in AccountName");
-        for (int r = 0; r < getFields("CarryAmount").size(); r++)
+        for (int openingItemIndex = 0; openingItemIndex < getFields("CarryAmount").size(); openingItemIndex++)
         {
-            var value = readAmount(getFields("CarryAmount").get(r), false);
+            var value = readAmount(getFields("CarryAmount").get(openingItemIndex), false);
             if (value.signum() == 0)
                 continue;
-            var cleared = readDate(getFields("CarryClearingDate").get(r));
-            var reversed = readDate(getFields("CarryReversalDate").get(r));
+            var cleared = readDate(getFields("CarryClearingDate").get(openingItemIndex));
+            var reversed = readDate(getFields("CarryReversalDate").get(openingItemIndex));
             var event = reversed != null ? reversed : cleared;
-            if (event != null && event.getYear() < year)
+            if (event != null && event.getYear() < reportingYear)
                 throw new IllegalArgumentException("Opening item already resolved at " +
-                                                   getFields("CarryAmount").get(r));
-            resolveAccount(getFields("CarryAccount").get(r))
+                                                   getFields("CarryAmount").get(openingItemIndex));
+            resolveAccount(getFields("CarryAccount").get(openingItemIndex))
                     .opening()
                     .add(new BankEntry(value, null, cleared, reversed));
         }
-        var now = readText("CurrentTiming");
-        if (now.isBlank())
+        var currentTimingLabel = readText("CurrentTiming");
+        if (currentTimingLabel.isBlank())
             throw new IllegalArgumentException("Missing CurrentTiming");
-        for (int r = 0; r < getFields("LedgerIssueDate").size(); r++)
+        for (int transactionIndex = 0; transactionIndex < getFields("LedgerIssueDate").size();
+             transactionIndex++)
         {
-            var net = BigDecimal.ZERO;
-            for (int part = 1; part <= 4; part++)
+            var netAmount = BigDecimal.ZERO;
+            for (int splitNumber = 1; splitNumber <= 4; splitNumber++)
             {
-                String splitName = "Split" + part;
-                var value = readAmount(getFields(splitName + "Amount").get(r), false);
-                var signed = readText(getFields(splitName + "Expense").get(r)).isEmpty() ? value
-                                                                                           : value.negate();
-                splits.put(getFields(splitName + "Signed").get(r), signed);
-                net = net.add(signed);
+                String splitName = "Split" + splitNumber;
+                var value = readAmount(getFields(splitName + "Amount").get(transactionIndex), false);
+                var signed = readText(getFields(splitName + "Expense").get(transactionIndex)).isEmpty()
+                                     ? value
+                                     : value.negate();
+                splits.put(getFields(splitName + "Signed").get(transactionIndex), signed);
+                netAmount = netAmount.add(signed);
             }
-            if (net.signum() == 0)
+            if (netAmount.signum() == 0)
                 continue;
-            var issued = readDate(getFields("LedgerIssueDate").get(r));
-            if (issued == null || issued.getYear() != year)
+            var issued = readDate(getFields("LedgerIssueDate").get(transactionIndex));
+            if (issued == null || issued.getYear() != reportingYear)
                 throw new IllegalArgumentException("Check issue year at " +
-                                                   getFields("LedgerIssueDate").get(r));
-            var timing = readText(getFields("LedgerBankTiming").get(r));
+                                                   getFields("LedgerIssueDate").get(transactionIndex));
+            var timing = readText(getFields("LedgerBankTiming").get(transactionIndex));
             if (timing.isBlank())
-                throw new IllegalArgumentException("Missing " + getFields("LedgerBankTiming").get(r));
-            if (!timing.equalsIgnoreCase(now))
+                throw new IllegalArgumentException("Missing " +
+                                                   getFields("LedgerBankTiming").get(transactionIndex));
+            if (!timing.equalsIgnoreCase(currentTimingLabel))
             {
                 if (!timing.equalsIgnoreCase(readText("PreviousTiming")) &&
                     !timing.equalsIgnoreCase(readText("AlternateTiming")) &&
                     !timing.equalsIgnoreCase(readText("FutureTiming")))
                     throw new IllegalArgumentException("Unrecognized bank timing at " +
-                                                       getFields("LedgerBankTiming").get(r));
+                                                       getFields("LedgerBankTiming").get(transactionIndex));
                 continue;
             }
-            var cleared = readDate(getFields("LedgerClearingDate").get(r));
-            var reversed = readDate(getFields("LedgerReversalDate").get(r));
+            var cleared = readDate(getFields("LedgerClearingDate").get(transactionIndex));
+            var reversed = readDate(getFields("LedgerReversalDate").get(transactionIndex));
             if (cleared != null && cleared.isBefore(issued))
-                warnings.add(getFields("LedgerClearingDate").get(r) +
+                warnings.add(getFields("LedgerClearingDate").get(transactionIndex) +
                              " precedes issue date. Review the affected months.");
             if (reversed != null &&
                 (reversed.isBefore(issued) || cleared == null || reversed.isBefore(cleared)))
                 throw new IllegalArgumentException("Review reversal at " +
-                                                   getFields("LedgerReversalDate").get(r));
-            resolveAccount(getFields("LedgerAccount").get(r))
+                                                   getFields("LedgerReversalDate").get(transactionIndex));
+            resolveAccount(getFields("LedgerAccount").get(transactionIndex))
                     .movements()
-                    .add(new BankEntry(net, issued, cleared, reversed));
+                    .add(new BankEntry(netAmount, issued, cleared, reversed));
         }
     }
 
@@ -249,15 +254,15 @@ final class BankReport
         adapter.classifyAccounts(cells);
         if (List.of("RevenueLabelTransferIn", "ExpenseLabelBadDebt", "ExpenseLabelTransferOut")
                     .stream()
-                    .anyMatch(k -> !adapter.readText(k).isEmpty()))
+                    .anyMatch(fieldName -> !adapter.readText(fieldName).isEmpty()))
         {
             if (!cells.containsKey("OpeningBankTotal"))
                 throw new IllegalArgumentException("Cash totals require InterestNo and InterestYes");
-            AccountingSchedules.calculateOutstandingItems(source, adapter.splits).forEach((key, value) ->
-            {
-                if (!key.startsWith("Ledger"))
-                    cells.put(key, value);
-            });
+            AccountingSchedules.calculateOutstandingItems(source, adapter.splits)
+                    .forEach((cashField, value) -> {
+                        if (!cashField.startsWith("Ledger"))
+                            cells.put(cashField, value);
+                    });
             cells.putAll(FinancialStatements.calculateCash(cells::get));
         }
         return new BankBalances(Collections.unmodifiableMap(cells), List.copyOf(adapter.warnings));
@@ -276,40 +281,41 @@ final class BankReport
      */
     private void classifyAccounts(Map<String, BigDecimal> cells)
     {
-        String no = readText("InterestNo"), yes = readText("InterestYes");
+        String nonInterestLabel = readText("InterestNo"), interestLabel = readText("InterestYes");
         var categories = new ArrayList<String>();
-        for (int n = 0; n < 10; n++)
-            categories.add(readText(getBankName(n) + "InterestFlag"));
-        if (no.isEmpty() && yes.isEmpty() && categories.stream().allMatch(String::isEmpty) &&
-            readText("AccountOpening_10").isEmpty())
+        for (int bankIndex = 0; bankIndex < 10; bankIndex++)
+            categories.add(readText(getBankName(bankIndex) + "InterestFlag"));
+        if (nonInterestLabel.isEmpty() && interestLabel.isEmpty() &&
+            categories.stream().allMatch(String::isEmpty) && readText("AccountOpening_10").isEmpty())
             return;
-        if (no.isBlank() || yes.isBlank() || no.equalsIgnoreCase(yes))
+        if (nonInterestLabel.isBlank() || interestLabel.isBlank() ||
+            nonInterestLabel.equalsIgnoreCase(interestLabel))
             throw new IllegalArgumentException("Supply distinct labels in InterestNo and InterestYes");
 
         for (String period : List.of("Opening", "Closing"))
             for (String group : List.of("Interest", "NonInterest"))
                 cells.put(period + "Bank" + group, BigDecimal.ZERO);
-        for (int n = 0; n < 10; n++)
+        for (int bankIndex = 0; bankIndex < 10; bankIndex++)
         {
-            var opening = n == 9 ? readAmount("AccountOpening_10", false)
-                                 : cells.get(getBankName(n) + "OpeningStatement");
+            var opening = bankIndex == 9 ? readAmount("AccountOpening_10", false)
+                                 : cells.get(getBankName(bankIndex) + "OpeningStatement");
             if (opening == null)
                 continue;
-            var closing = cells.get(getFields("BankClosing").get(n));
-            if (n < 9)
-                cells.put(getFields("AccountOpening").get(n), opening);
-            cells.put(getFields("BankOpening").get(n), opening);
+            var closing = cells.get(getFields("BankClosing").get(bankIndex));
+            if (bankIndex < 9)
+                cells.put(getFields("AccountOpening").get(bankIndex), opening);
+            cells.put(getFields("BankOpening").get(bankIndex), opening);
             cells.merge("AllBanksOpening", opening, BigDecimal::add);
             if (opening.signum() == 0 && closing.signum() == 0)
                 continue;
-            String label = categories.get(n);
+            String label = categories.get(bankIndex);
             String group;
-            if (label.equalsIgnoreCase(no))
+            if (label.equalsIgnoreCase(nonInterestLabel))
                 group = "NonInterest";
-            else if (label.equalsIgnoreCase(yes))
+            else if (label.equalsIgnoreCase(interestLabel))
                 group = "Interest";
             else
-                throw new IllegalArgumentException("Unmapped classification at " + getBankName(n) +
+                throw new IllegalArgumentException("Unmapped classification at " + getBankName(bankIndex) +
                                                    "InterestFlag");
             cells.merge("OpeningBank" + group, opening, BigDecimal::add);
             cells.merge("ClosingBank" + group, closing, BigDecimal::add);
@@ -343,9 +349,9 @@ final class BankReport
         var opening =
                 account.opening().stream().map(BankEntry::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
         cells.put("UndepositedInitialBook", opening);
-        for (int m = 0; m <= lastMonth; m++)
+        for (int monthIndex = 0; monthIndex <= lastReportingMonth; monthIndex++)
         {
-            var cutoff = java.time.YearMonth.of(year, 1).plusMonths(m - 1).atEndOfMonth();
+            var cutoff = java.time.YearMonth.of(reportingYear, 1).plusMonths(monthIndex - 1).atEndOfMonth();
             var remaining = opening;
             var book = opening;
             for (var entry : account.opening())
@@ -362,10 +368,10 @@ final class BankReport
                 if (!entry.issued().isAfter(cutoff) &&
                     (entry.cleared() == null || entry.cleared().isAfter(cutoff)))
                     book = book.add(entry.amount());
-            if (m > 0)
+            if (monthIndex > 0)
                 book = StatementCalculations.roundToCents(book);
-            String snapshot = "Undeposited" + getMonths().get(m);
-            cells.put("UndepositedRemaining" + getMonths().get(m), remaining);
+            String snapshot = "Undeposited" + getMonths().get(monthIndex);
+            cells.put("UndepositedRemaining" + getMonths().get(monthIndex), remaining);
             cells.put(snapshot + "Book", book);
             cells.put(snapshot + "Statement", book.subtract(remaining));
             cells.put(snapshot + "Pending", remaining);
@@ -392,39 +398,40 @@ final class BankReport
         String prefix = getBankName(bank.index());
         var balances = new ArrayList<BigDecimal>();
         balances.add(readAmount(prefix + "InitialStatement", true));
-        for (int m = 1; m <= lastMonth; m++)
-            balances.add(readAmount(prefix + getMonths().get(m) + "Statement", true));
-        var months = reconcileMonths(year, readAmount(prefix + "InitialBook", true), balances, bank.opening(),
-                               bank.movements());
-        for (int m = 0; m <= lastMonth; m++)
+        for (int monthIndex = 1; monthIndex <= lastReportingMonth; monthIndex++)
+            balances.add(readAmount(prefix + getMonths().get(monthIndex) + "Statement", true));
+        var months = reconcileMonths(reportingYear, readAmount(prefix + "InitialBook", true), balances,
+                                     bank.opening(), bank.movements());
+        for (int monthIndex = 0; monthIndex <= lastReportingMonth; monthIndex++)
         {
-            var row = months.get(m);
-            String snapshot = prefix + getMonths().get(m);
-            cells.put(snapshot + "Book", row.ledger());
-            cells.put(snapshot + "Statement", row.statement());
-            cells.put(snapshot + "Pending", row.outstanding());
-            cells.put(snapshot + "Adjusted", row.adjusted());
-            cells.put(snapshot + "Difference", row.difference());
-            if (row.difference().signum() != 0)
+            var monthlyBalance = months.get(monthIndex);
+            String snapshot = prefix + getMonths().get(monthIndex);
+            cells.put(snapshot + "Book", monthlyBalance.ledger());
+            cells.put(snapshot + "Statement", monthlyBalance.statement());
+            cells.put(snapshot + "Pending", monthlyBalance.outstanding());
+            cells.put(snapshot + "Adjusted", monthlyBalance.adjusted());
+            cells.put(snapshot + "Difference", monthlyBalance.difference());
+            if (monthlyBalance.difference().signum() != 0)
                 warnings.add(snapshot + "Difference"
-                             + " difference " + row.difference());
+                             + " difference " + monthlyBalance.difference());
         }
-        var end = months.get(lastMonth);
-        var review =
-                end.priorException() || end.difference().signum() != 0 ? BigDecimal.ONE : BigDecimal.ZERO;
+        var quarterEndBalance = months.get(lastReportingMonth);
+        var review = quarterEndBalance.priorException() || quarterEndBalance.difference().signum() != 0
+                             ? BigDecimal.ONE
+                             : BigDecimal.ZERO;
         // Preserve the template link to adjusted balance for the fourth bank only.
-        var reported = bank.index() == 3 ? end.adjusted() : end.statement();
-        if (reported.compareTo(end.statement()) != 0)
+        var reported = bank.index() == 3 ? quarterEndBalance.adjusted() : quarterEndBalance.statement();
+        if (reported.compareTo(quarterEndBalance.statement()) != 0)
             warnings.add("BankClosing_4 uses Bank4ReportedBalance. Check the original bank statement.");
         cells.put(prefix + "ReportedBalance", reported);
-        cells.put(prefix + "Difference", end.difference());
+        cells.put(prefix + "Difference", quarterEndBalance.difference());
         cells.put(prefix + "Review", review);
         cells.put(getFields("BankClosing").get(bank.index()), reported);
-        cells.put(getFields("BankDifference").get(bank.index()), end.difference());
+        cells.put(getFields("BankDifference").get(bank.index()), quarterEndBalance.difference());
         cells.put(getFields("BankReview").get(bank.index()), review);
-        if (bank.index() > 0 && end.openingReversals().signum() != 0)
+        if (bank.index() > 0 && quarterEndBalance.openingReversals().signum() != 0)
             warnings.add("Account " + (bank.index() + 1) +
                          " counts opening reversals once. Check template duplication.");
-        return end.difference();
+        return quarterEndBalance.difference();
     }
 }

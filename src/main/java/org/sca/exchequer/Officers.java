@@ -34,7 +34,7 @@ final class Officers
     private Officers(Function<String, String> source)
     {
         input = new AccountingSchedules(source);
-        cutoff = YearMonth.of(input.year, input.quarter * 3).atEndOfMonth();
+        cutoff = YearMonth.of(input.reportingYear, input.reportingQuarter * 3).atEndOfMonth();
     }
 
     /**
@@ -55,9 +55,9 @@ final class Officers
                 result.put(pair[0].replace('\u00a0', ' '), pair[1].toUpperCase(Locale.ROOT));
             }
         }
-        catch (IOException e)
+        catch (IOException exception)
         {
-            throw new UncheckedIOException(e);
+            throw new UncheckedIOException(exception);
         }
         return Collections.unmodifiableMap(result);
     }
@@ -91,29 +91,29 @@ final class Officers
 
     /**
      * Checks a named field without including its contents in the finding.
-     * @param key source field
+     * @param fieldName source field
      * @param level consequence of a missing entry
      */
-    private void requireField(String key, ReturnValidation.FindingLevel level)
+    private void requireField(String fieldName, ReturnValidation.FindingLevel level)
     {
-        if (input.readText(key).isBlank())
-            findings.add(new ReturnValidation.ValidationFinding(level, key, "Missing entry"));
+        if (input.readText(fieldName).isBlank())
+            findings.add(new ReturnValidation.ValidationFinding(level, fieldName, "Missing entry"));
     }
 
     /**
      * Parses a supplied date without treating a malformed entry as evidence of signing.
-     * @param key date field
+     * @param fieldName date field
      * @return date or null when absent or invalid
      */
-    private LocalDate readDate(String key)
+    private LocalDate readDate(String fieldName)
     {
         try
         {
-            return input.readDate(key);
+            return input.readDate(fieldName);
         }
-        catch (IllegalArgumentException e)
+        catch (IllegalArgumentException exception)
         {
-            findings.add(new ReturnValidation.ValidationFinding(ERROR, key, "Expected a valid date"));
+            findings.add(new ReturnValidation.ValidationFinding(ERROR, fieldName, "Expected a valid date"));
             return null;
         }
     }
@@ -121,9 +121,9 @@ final class Officers
     /** Derives the shared statement headers and checks the committee policy selection. */
     private void validateBranch()
     {
-        for (String key : List.of("BranchType", "BranchKingdom", "BranchLocation", "BranchName",
-                                  "BranchCurrency", "CommitteeSetup"))
-            requireField(key, ERROR);
+        for (String fieldName : List.of("BranchType", "BranchKingdom", "BranchLocation", "BranchName",
+                                        "BranchCurrency", "CommitteeSetup"))
+            requireField(fieldName, ERROR);
         String location = input.readText("BranchLocation").replace('\u00a0', ' ').strip();
         String entity = ENTITIES.get(location);
         if (!location.isEmpty() && entity == null)
@@ -132,9 +132,10 @@ final class Officers
         derived.put("ReportingEntity", Objects.requireNonNullElse(entity, ""));
         derived.put("BranchHeading",
                     "The " + input.readText("BranchType") + " of " + input.readText("BranchName"));
-        derived.put("OfficerHeading", input.year + " Q" + input.quarter + " EXCHEQUER & DEPUTY EXCHEQUERS");
-        derived.put("CommitteeHeading",
-                    "FINANCIAL COMMITTEE MEMBERSHIP AS OF Q" + input.quarter + ", " + input.year);
+        derived.put("OfficerHeading",
+                    input.reportingYear + " Q" + input.reportingQuarter + " EXCHEQUER & DEPUTY EXCHEQUERS");
+        derived.put("CommitteeHeading", "FINANCIAL COMMITTEE MEMBERSHIP AS OF Q" + input.reportingQuarter +
+                                                ", " + input.reportingYear);
         String setup = input.readText("CommitteeSetup");
         if (!setup.isBlank() && !setup.equalsIgnoreCase("Open") && !setup.equalsIgnoreCase("Listed")
                 && !setup.equalsIgnoreCase(OPEN) && !setup.equalsIgnoreCase(LISTED))
@@ -152,8 +153,8 @@ final class Officers
                                                 "Expiry", "Address", "City", "Region", "PostalCode",
                                                 "Country", "Phone", "PersonalEmail", "OfficeEmail"));
         validateOfficer("Exchequer", true, false);
-        for (int i = 1; i <= 3; i++)
-            validateOfficer("Deputy" + i, true, true);
+        for (int deputyNumber = 1; deputyNumber <= 3; deputyNumber++)
+            validateOfficer("Deputy" + deputyNumber, true, true);
         validateOfficer("Seneschal", false, false);
         for (String field : IDENTITY)
         {
@@ -164,11 +165,11 @@ final class Officers
                 "Committee", "Exchequer", derived.get("CommitteeExchequerName"),
                 derived.get("CommitteeExchequerSocietyName"), derived.get("CommitteeExchequerMembership"),
                 readDate("ExchequerExpiry"), "", "", "", "", "", "", "", ""));
-        boolean listed = false;
-        for (int i = 1; i <= 18; i++)
-            listed |= validateOfficer("CommitteeMember" + i, false, true);
+        boolean hasListedMembers = false;
+        for (int memberNumber = 1; memberNumber <= 18; memberNumber++)
+            hasListedMembers |= validateOfficer("CommitteeMember" + memberNumber, false, true);
         String setup = input.readText("CommitteeSetup");
-        if (!listed && (setup.equalsIgnoreCase("Listed") || setup.equalsIgnoreCase(LISTED)))
+        if (!hasListedMembers && (setup.equalsIgnoreCase("Listed") || setup.equalsIgnoreCase(LISTED)))
             findings.add(new ReturnValidation.ValidationFinding(REVIEW, "CommitteeSetup",
                                                                 "Confirm the list of additional officers"));
     }
@@ -187,7 +188,7 @@ final class Officers
             fields.addAll(CONTACT);
         String title = optional ? input.readText(prefix + "Title") : prefix;
         if (optional && title.isBlank() &&
-            fields.stream().allMatch(f -> input.readText(prefix + f).isBlank()))
+            fields.stream().allMatch(identityField -> input.readText(prefix + identityField).isBlank()))
             return false;
         if (optional)
             requireField(prefix + "Title", REVIEW);
@@ -200,16 +201,16 @@ final class Officers
         if (expiry != null && expiry.isBefore(cutoff))
             findings.add(new ReturnValidation.ValidationFinding(REVIEW, prefix + "Expiry",
                                                                 "Membership expires before quarter end"));
-        var row = new ArrayList<Object>();
-        row.add(contact ? "Exchequers" : "Committee");
-        row.add(title);
-        row.add(input.readText(prefix + "LegalName"));
-        row.add(input.readText(prefix + "SocietyName"));
-        row.add(input.readText(prefix + "Membership"));
-        row.add(expiry);
-        for (String key : CONTACT)
-            row.add(contact ? input.readText(prefix + key) : "");
-        lines.add(AccountingRegisters.formatRow(row.toArray()));
+        var rosterRow = new ArrayList<Object>();
+        rosterRow.add(contact ? "Exchequers" : "Committee");
+        rosterRow.add(title);
+        rosterRow.add(input.readText(prefix + "LegalName"));
+        rosterRow.add(input.readText(prefix + "SocietyName"));
+        rosterRow.add(input.readText(prefix + "Membership"));
+        rosterRow.add(expiry);
+        for (String fieldName : CONTACT)
+            rosterRow.add(contact ? input.readText(prefix + fieldName) : "");
+        lines.add(AccountingRegisters.formatRow(rosterRow.toArray()));
         return true;
     }
 
@@ -223,11 +224,11 @@ final class Officers
                 : input.readText("SeneschalLegalName");
         derived.put(role + "Caption", role + ": " + name);
         requireField(role + "Signature", ERROR);
-        String key = role + "SignedDate";
-        requireField(key, ERROR);
-        var signed = readDate(key);
+        String fieldName = role + "SignedDate";
+        requireField(fieldName, ERROR);
+        var signed = readDate(fieldName);
         if (signed != null && signed.isBefore(cutoff))
-            findings.add(
-                    new ReturnValidation.ValidationFinding(REVIEW, key, "Signature predates quarter end"));
+            findings.add(new ReturnValidation.ValidationFinding(REVIEW, fieldName,
+                                                                "Signature predates quarter end"));
     }
 }

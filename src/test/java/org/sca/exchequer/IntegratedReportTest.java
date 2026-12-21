@@ -68,8 +68,9 @@ class IntegratedReportTest
         inputs.setProperty("Bank1MarchStatement", "65.01");
         var report = verifyReport(Map.of("NetIncome", "-29", "ChangeNetWorth", "-28.99",
                 "ReconciliationDifference", "0.01"));
-        assertTrue(report.warnings().stream().anyMatch(w -> w.contains("ReconciliationDifference")));
-        assertTrue(report.warnings().stream().anyMatch(w -> w.contains("Bank1MarchDifference")));
+        assertTrue(
+                report.warnings().stream().anyMatch(warning -> warning.contains("ReconciliationDifference")));
+        assertTrue(report.warnings().stream().anyMatch(warning -> warning.contains("Bank1MarchDifference")));
     }
 
     /** The final unit's remaining book value is expensed even though no units remain. */

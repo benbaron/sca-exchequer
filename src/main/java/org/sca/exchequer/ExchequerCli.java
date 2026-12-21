@@ -19,29 +19,32 @@ public final class ExchequerCli
      */
     static boolean normalizeInputs(Properties values)
     {
-        boolean named = false;
+        boolean useSymbolicNames = false;
         var normalized = new Properties();
-        for (String key : values.stringPropertyNames())
+        for (String fieldName : values.stringPropertyNames())
         {
-            boolean address = key.contains("!");
-            String field = address ? resolveName(key) : resolveName(resolveCell(key));
-            if (normalized.putIfAbsent(field, values.getProperty(key)) != null)
+            boolean address = fieldName.contains("!");
+            String field = address ? resolveName(fieldName) : resolveName(resolveCell(fieldName));
+            if (normalized.putIfAbsent(field, values.getProperty(fieldName)) != null)
                 throw new IllegalArgumentException("Duplicate input for " + field);
-            named |= !address;
+            useSymbolicNames |= !address;
         }
         values.clear();
         values.putAll(normalized);
-        return named;
+        return useSymbolicNames;
     }
 
     /**
      * Prints amounts using the same vocabulary as the input file.
      * @param results calculated amounts keyed by accounting name
-     * @param named whether to retain symbolic keys in the output
+     * @param useSymbolicNames whether to retain symbolic keys in the output
      */
-    private static void printAmounts(Map<String, BigDecimal> results, boolean named)
+    private static void printAmounts(Map<String, BigDecimal> results, boolean useSymbolicNames)
     {
-        results.forEach((k, v) -> System.out.println((named ? k : resolveCell(k)) + "=" + v.toPlainString()));
+        results.forEach(
+                (fieldName, amount)
+                        -> System.out.println((useSymbolicNames ? fieldName : resolveCell(fieldName)) + "=" +
+                                              amount.toPlainString()));
     }
 
     /**
@@ -66,21 +69,21 @@ public final class ExchequerCli
      */
     static int validateReturn(Properties values, PrintStream output, boolean submission)
     {
-        var copy = new Properties();
-        copy.putAll(values);
+        var normalizedInputs = new Properties();
+        normalizedInputs.putAll(values);
         try
         {
-            normalizeInputs(copy);
+            normalizeInputs(normalizedInputs);
         }
-        catch (IllegalArgumentException e)
+        catch (IllegalArgumentException exception)
         {
-            output.println(AccountingRegisters.formatRow("ERROR", "Input", e.getMessage()));
+            output.println(AccountingRegisters.formatRow("ERROR", "Input", exception.getMessage()));
             return 2;
         }
-        var findings = new ArrayList<>(ReturnValidation.validateReturn(copy::getProperty));
-        if (submission && findings.stream().noneMatch(f -> f.field().equals("ReportingPeriod")))
+        var findings = new ArrayList<>(ReturnValidation.validateReturn(normalizedInputs::getProperty));
+        if (submission && findings.stream().noneMatch(finding -> finding.field().equals("ReportingPeriod")))
         {
-            findings.addAll(Officers.buildRoster(copy::getProperty).findings());
+            findings.addAll(Officers.buildRoster(normalizedInputs::getProperty).findings());
             output.println("Manual review required. Verify both signatures on all reports and confirm Kingdom filing instructions.");
         }
         if (findings.isEmpty())
@@ -138,16 +141,16 @@ public final class ExchequerCli
             {
                 values.load(reader);
             }
-            boolean named = normalizeInputs(values);
+            boolean useSymbolicNames = normalizeInputs(values);
             var unused = new TreeSet<>(values.stringPropertyNames());
-            var report = BankReport.buildReport(key ->
+            var report = BankReport.buildReport(fieldName ->
             {
-                unused.remove(key);
-                return values.getProperty(key);
+                unused.remove(fieldName);
+                return values.getProperty(fieldName);
             });
             if (!unused.isEmpty())
                 throw new IllegalArgumentException("Unexpected bank inputs: " + unused);
-            printAmounts(report.cells(), named);
+            printAmounts(report.cells(), useSymbolicNames);
             report.warnings().forEach(System.err::println);
             return;
         }
@@ -189,12 +192,13 @@ public final class ExchequerCli
                     System.exit(status);
                 return;
             }
-            boolean named = normalizeInputs(values);
+            boolean useSymbolicNames = normalizeInputs(values);
             if (command.equals("officers"))
             {
                 var officers = Officers.buildRoster(values::getProperty);
                 officers.headings().forEach(
-                        (key, value) -> System.out.println(AccountingRegisters.formatRow(key, value)));
+                        (fieldName,
+                         value) -> System.out.println(AccountingRegisters.formatRow(fieldName, value)));
                 officers.roster().forEach(System.out::println);
                 return;
             }
@@ -222,10 +226,10 @@ public final class ExchequerCli
             if (schedule)
             {
                 var unused = new TreeSet<>(values.stringPropertyNames());
-                java.util.function.Function<String, String> source = key ->
+                java.util.function.Function<String, String> source = fieldName ->
                 {
-                    unused.remove(key);
-                    return values.getProperty(key);
+                    unused.remove(fieldName);
+                    return values.getProperty(fieldName);
                 };
                 var results = switch (command)
                 {
@@ -242,19 +246,19 @@ public final class ExchequerCli
                 };
                 if (!unused.isEmpty())
                     throw new IllegalArgumentException("Unexpected or inactive inputs: " + unused);
-                printAmounts(results, named);
+                printAmounts(results, useSymbolicNames);
                 return;
             }
-            java.util.function.Function<String, BigDecimal> read = key ->
+            java.util.function.Function<String, BigDecimal> read = fieldName ->
             {
-                String text = values.getProperty(key);
+                String text = values.getProperty(fieldName);
                 if (text == null)
-                    throw new IllegalArgumentException("Missing input " + key);
+                    throw new IllegalArgumentException("Missing input " + fieldName);
                 return new BigDecimal(text.trim());
             };
             printAmounts(command.equals("statements") ? FinancialStatements.calculateStatements(read)
                                                       : StatementCalculations.calculateStatementTotals(read),
-                         named);
+                         useSymbolicNames);
             return;
         }
         if (!Set.of("summary", "lookup", "errors").contains(command) ||
@@ -265,7 +269,7 @@ public final class ExchequerCli
                     + "CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules "
                     + "FILE, consolidated FILE, statements FILE or calculate FILE");
         }
-        var counts = new LinkedHashMap<String, Integer>();
+        var formulaCounts = new LinkedHashMap<String, Integer>();
         int total = 0, errors = 0;
         try (var reader = new BufferedReader(new InputStreamReader(
                      ExchequerCli.class.getResourceAsStream("/formulas.tsv"), StandardCharsets.UTF_8)))
@@ -273,10 +277,10 @@ public final class ExchequerCli
             String line;
             while ((line = reader.readLine()) != null)
             {
-                int tab = line.indexOf('\t');
+                int tabIndex = line.indexOf('\t');
                 if (command.equals("lookup"))
                 {
-                    if (line.substring(0, tab).equalsIgnoreCase(args[1]))
+                    if (line.substring(0, tabIndex).equalsIgnoreCase(args[1]))
                     {
                         System.out.println(line);
                         return;
@@ -284,7 +288,7 @@ public final class ExchequerCli
                     continue;
                 }
                 total++;
-                counts.merge(line.substring(0, line.indexOf('!')), 1, Integer::sum);
+                formulaCounts.merge(line.substring(0, line.indexOf('!')), 1, Integer::sum);
                 if (line.contains("#REF!"))
                 {
                     errors++;
@@ -297,8 +301,8 @@ public final class ExchequerCli
             throw new IllegalArgumentException("No formula at " + args[1]);
         if (command.equals("summary"))
         {
-            counts.putIfAbsent("Notes", 0);
-            counts.forEach((name, n) -> System.out.println(name + " " + n));
+            formulaCounts.putIfAbsent("Notes", 0);
+            formulaCounts.forEach((name, formulaCount) -> System.out.println(name + " " + formulaCount));
             System.out.println("Formula cells: " + total);
         }
         System.out.println("Formulas containing #REF!: " + errors);

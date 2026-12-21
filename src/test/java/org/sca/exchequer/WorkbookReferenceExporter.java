@@ -13,25 +13,27 @@ public class WorkbookReferenceExporter
      * Sums cached numeric amounts using one-based worksheet coordinates. Blank cells
      * contribute zero and unexpected types identify the offending cell.
      *
-     * @param s worksheet containing the cached numeric values
-     * @param col one-based worksheet column
-     * @param first first one-based row to include
-     * @param last last one-based row to include
+     * @param worksheet worksheet containing the cached numeric values
+     * @param columnNumber one-based worksheet column
+     * @param firstRow first one-based row to include
+     * @param lastRow last one-based row to include
      * @return sum of nonblank cached numeric amounts
      * @throws IllegalStateException if a nonblank cell lacks a cached numeric value
      */
-    static BigDecimal sumCachedAmounts(Sheet s, int col, int first, int last)
+    static BigDecimal sumCachedAmounts(Sheet worksheet, int columnNumber, int firstRow, int lastRow)
     {
         BigDecimal total = BigDecimal.ZERO;
-        for (int r = first; r <= last; r++)
+        for (int rowNumber = firstRow; rowNumber <= lastRow; rowNumber++)
         {
-            XSSFCell c = (XSSFCell)s.getRow(r - 1).getCell(col - 1);
-            if (c == null || c.getCellType() == CellType.BLANK)
+            XSSFCell cell = (XSSFCell)worksheet.getRow(rowNumber - 1).getCell(columnNumber - 1);
+            if (cell == null || cell.getCellType() == CellType.BLANK)
                 continue;
-            var type = c.getCellType() == CellType.FORMULA ? c.getCachedFormulaResultType() : c.getCellType();
-            if (type != CellType.NUMERIC || c.getRawValue() == null)
-                throw new IllegalStateException("Check " + s.getSheetName() + "!" + c.getAddress());
-            total = total.add(new BigDecimal(c.getRawValue()));
+            var type = cell.getCellType() == CellType.FORMULA ? cell.getCachedFormulaResultType()
+                                                              : cell.getCellType();
+            if (type != CellType.NUMERIC || cell.getRawValue() == null)
+                throw new IllegalStateException("Check " + worksheet.getSheetName() + "!" +
+                                                cell.getAddress());
+            total = total.add(new BigDecimal(cell.getRawValue()));
         }
         return total;
     }
@@ -39,15 +41,15 @@ public class WorkbookReferenceExporter
      * Computes net worth for one balance column by subtracting liabilities from assets before
      * rounding to cents.
      *
-     * @param s worksheet containing the cached numeric values
-     * @param col one-based worksheet column
+     * @param worksheet worksheet containing the cached numeric values
+     * @param columnNumber one-based worksheet column
      * @return assets less liabilities rounded to cents
      * @see #sumCachedAmounts
      */
-    static BigDecimal calculateNetWorth(Sheet s, int col)
+    static BigDecimal calculateNetWorth(Sheet worksheet, int columnNumber)
     {
-        return sumCachedAmounts(s, col, 15, 23)
-                .subtract(sumCachedAmounts(s, col, 27, 30))
+        return sumCachedAmounts(worksheet, columnNumber, 15, 23)
+                .subtract(sumCachedAmounts(worksheet, columnNumber, 27, 30))
                 .setScale(2, RoundingMode.HALF_UP);
     }
     /**
@@ -59,30 +61,33 @@ public class WorkbookReferenceExporter
      */
     public static void main(String[] args) throws Exception
     {
-        try (var in = Files.newInputStream(Path.of(args[0])); var book = new XSSFWorkbook(in);
-             var out = Files.newBufferedWriter(Path.of(args[1]), StandardOpenOption.CREATE_NEW))
+        try (var inputStream = Files.newInputStream(Path.of(args[0]));
+             var workbook = new XSSFWorkbook(inputStream);
+             var catalogWriter = Files.newBufferedWriter(Path.of(args[1]), StandardOpenOption.CREATE_NEW))
         {
-            int count = 0;
-            for (Sheet s : book)
-                for (Row row : s)
-                    for (Cell c : row)
+            int formulaCount = 0;
+            for (Sheet worksheet : workbook)
+                for (Row row : worksheet)
+                    for (Cell cell : row)
                     {
-                        if (c.getCellType() != CellType.FORMULA)
+                        if (cell.getCellType() != CellType.FORMULA)
                             continue;
-                        out.write(s.getSheetName() + "!" + c.getAddress() +
-                                  "\t=" + c.getCellFormula().replace("\n", " ").replace("\r", " "));
-                        out.newLine();
-                        count++;
+                        catalogWriter.write(worksheet.getSheetName() + "!" + cell.getAddress() +
+                                  "\t=" + cell.getCellFormula().replace("\n", " ").replace("\r", " "));
+                        catalogWriter.newLine();
+                        formulaCount++;
                     }
-            System.out.println("Formulas: " + count);
-            Sheet b = book.getSheet("BalanceStmt"), i = book.getSheet("IncomeStmt");
-            var change = calculateNetWorth(b, 9).subtract(calculateNetWorth(b, 8));
-            var income = sumCachedAmounts(i, 8, 8, 20)
-                                 .subtract(sumCachedAmounts(i, 8, 39, 43))
+            System.out.println("Formulas: " + formulaCount);
+            Sheet balanceSheet = workbook.getSheet("BalanceStmt"), incomeStatement =
+                                                                           workbook.getSheet("IncomeStmt");
+            var netWorthChange =
+                    calculateNetWorth(balanceSheet, 9).subtract(calculateNetWorth(balanceSheet, 8));
+            var netIncome = sumCachedAmounts(incomeStatement, 8, 8, 20)
+                                 .subtract(sumCachedAmounts(incomeStatement, 8, 39, 43))
                                  .setScale(2, RoundingMode.HALF_UP);
-            System.out.println("Net worth change: " + change);
-            System.out.println("Net income: " + income);
-            System.out.println("Difference: " + change.subtract(income));
+            System.out.println("Net worth change: " + netWorthChange);
+            System.out.println("Net income: " + netIncome);
+            System.out.println("Difference: " + netWorthChange.subtract(netIncome));
         }
     }
 }

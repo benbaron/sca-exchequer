@@ -46,57 +46,59 @@ final class BankReconciliation
      * zero difference therefore cannot establish that the register is complete. The prior
      * exception flag covers earlier snapshots only.
      *
-     * @param year reporting calendar year
+     * @param reportingYear reporting calendar year
      * @param openingBook signed book balance before January activity
-     * @param statements opening statement followed by consecutive month-end balances
-     * @param carry unresolved items brought forward from the previous year
-     * @param current signed transactions issued during the reporting year
+     * @param statementBalances opening statement followed by consecutive month-end balances
+     * @param openingEntries unresolved items brought forward from the previous year
+     * @param currentEntries signed transactions issued during the reporting year
      * @return immutable snapshots in opening and monthly order
      * @throws IllegalArgumentException if the opening statement is missing or more than twelve months are supplied
      * @see BankReport#buildReport
      */
-    static List<MonthlyBalance> reconcileMonths(int year, BigDecimal openingBook, List<BigDecimal> statements,
-                                 List<BankEntry> carry, List<BankEntry> current)
+    static List<MonthlyBalance> reconcileMonths(int reportingYear, BigDecimal openingBook,
+                                                List<BigDecimal> statementBalances,
+                                                List<BankEntry> openingEntries,
+                                                List<BankEntry> currentEntries)
     {
-        if (statements.isEmpty() || statements.size() > 13)
+        if (statementBalances.isEmpty() || statementBalances.size() > 13)
             throw new IllegalArgumentException("Expected opening and up to twelve monthly balances");
-        var months = new ArrayList<MonthlyBalance>();
+        var monthlyBalances = new ArrayList<MonthlyBalance>();
         boolean priorException = false;
-        for (int m = 0; m < statements.size(); m++)
+        for (int monthIndex = 0; monthIndex < statementBalances.size(); monthIndex++)
         {
-            var cutoff = YearMonth.of(year, 1).plusMonths(m - 1).atEndOfMonth();
-            var pendingOpening = ZERO;
-            var reversedOpening = ZERO;
-            for (var item : carry)
+            var cutoff = YearMonth.of(reportingYear, 1).plusMonths(monthIndex - 1).atEndOfMonth();
+            var pendingOpeningAmount = ZERO;
+            var reversedOpeningAmount = ZERO;
+            for (var item : openingEntries)
             {
-                var settled = item.reversed() != null ? item.reversed() : item.cleared();
-                if (settled == null || settled.isAfter(cutoff))
-                    pendingOpening = pendingOpening.add(item.amount());
+                var settlementDate = item.reversed() != null ? item.reversed() : item.cleared();
+                if (settlementDate == null || settlementDate.isAfter(cutoff))
+                    pendingOpeningAmount = pendingOpeningAmount.add(item.amount());
                 else if (item.reversed() != null)
-                    reversedOpening = reversedOpening.subtract(item.amount());
+                    reversedOpeningAmount = reversedOpeningAmount.subtract(item.amount());
             }
-            var settledBook = openingBook.add(reversedOpening);
-            var pending = ZERO;
-            for (var item : current)
+            var settledBookBalance = openingBook.add(reversedOpeningAmount);
+            var pendingAmount = ZERO;
+            for (var item : currentEntries)
             {
                 if (item.issued().isAfter(cutoff))
                     continue;
                 if (item.reversed() != null && !item.reversed().isAfter(cutoff))
                     continue;
                 if (item.cleared() != null && !item.cleared().isAfter(cutoff))
-                    settledBook = settledBook.add(item.amount());
+                    settledBookBalance = settledBookBalance.add(item.amount());
                 else
-                    pending = pending.add(item.amount());
+                    pendingAmount = pendingAmount.add(item.amount());
             }
-            var book = StatementCalculations.roundToCents(settledBook.add(pending));
-            var outstanding = pendingOpening.add(pending);
-            var statement = statements.get(m);
-            var adjusted = StatementCalculations.roundToCents(statement.add(outstanding));
-            var difference = StatementCalculations.roundToCents(book.subtract(adjusted));
-            months.add(new MonthlyBalance(book, statement, outstanding, adjusted, difference, priorException,
-                                 reversedOpening));
+            var bookBalance = StatementCalculations.roundToCents(settledBookBalance.add(pendingAmount));
+            var outstanding = pendingOpeningAmount.add(pendingAmount);
+            var statement = statementBalances.get(monthIndex);
+            var adjustedBalance = StatementCalculations.roundToCents(statement.add(outstanding));
+            var difference = StatementCalculations.roundToCents(bookBalance.subtract(adjustedBalance));
+            monthlyBalances.add(new MonthlyBalance(bookBalance, statement, outstanding, adjustedBalance,
+                                                   difference, priorException, reversedOpeningAmount));
             priorException |= difference.signum() != 0;
         }
-        return List.copyOf(months);
+        return List.copyOf(monthlyBalances);
     }
 }

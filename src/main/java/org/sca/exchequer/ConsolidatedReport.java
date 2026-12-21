@@ -16,21 +16,21 @@ final class ConsolidatedReport
 
     /**
      * Projects a detail range from the statements and returns its signed subtotal.
-     * @param read statement value reader
-     * @param result consolidated lines
+     * @param readAmount statement value reader
+     * @param consolidatedAmounts consolidated lines
      * @param group symbolic range in presentation order
      * @return sum after deducting separately presented sales costs
      */
-    private static BigDecimal sumDetail(Function<String, BigDecimal> read, Map<String, BigDecimal> result,
-                                     String group)
+    private static BigDecimal sumDetail(Function<String, BigDecimal> readAmount,
+                                        Map<String, BigDecimal> consolidatedAmounts, String group)
     {
         var total = ZERO;
         for (String field : getFields(group))
         {
-            var value = read.apply(field);
+            var value = readAmount.apply(field);
             if (field.equals("IncomeInventorySalesCost") || field.equals("IncomeAdvertisingCost"))
                 value = value.negate();
-            result.put("Consolidated" + field, value);
+            consolidatedAmounts.put("Consolidated" + field, value);
             total = total.add(value);
         }
         return total;
@@ -39,47 +39,48 @@ final class ConsolidatedReport
     /**
      * Rebuilds the consolidation directly from statement detail. The summary
      * subtracts the two period positions before rounding the final difference.
-     * @param read source of balance and income detail, excluding calculated totals
+     * @param readAmount source of balance and income detail, excluding calculated totals
      * @return ordered signed amounts for the consolidated report
      */
-    static Map<String, BigDecimal> consolidateStatements(Function<String, BigDecimal> read)
+    static Map<String, BigDecimal> consolidateStatements(Function<String, BigDecimal> readAmount)
     {
-        var result = new LinkedHashMap<String, BigDecimal>();
+        var consolidatedAmounts = new LinkedHashMap<String, BigDecimal>();
         for (String period : List.of("Opening", "Closing"))
         {
-            var assets = sumDetail(read, result, period + "Assets");
-            var liabilities = sumDetail(read, result, period + "Liabilities");
-            result.put("Consolidated" + period + "TotalAssets", assets);
-            result.put("Consolidated" + period + "TotalLiabilities", liabilities);
-            result.put("Consolidated" + period + "NetWorth", assets.subtract(liabilities));
+            var assets = sumDetail(readAmount, consolidatedAmounts, period + "Assets");
+            var liabilities = sumDetail(readAmount, consolidatedAmounts, period + "Liabilities");
+            consolidatedAmounts.put("Consolidated" + period + "TotalAssets", assets);
+            consolidatedAmounts.put("Consolidated" + period + "TotalLiabilities", liabilities);
+            consolidatedAmounts.put("Consolidated" + period + "NetWorth", assets.subtract(liabilities));
         }
-        var change =
-                result.get("ConsolidatedClosingNetWorth").subtract(result.get("ConsolidatedOpeningNetWorth"));
-        var revenue = sumDetail(read, result, "ConsolidatedRevenueLines");
+        var netWorthChange = consolidatedAmounts.get("ConsolidatedClosingNetWorth")
+                                     .subtract(consolidatedAmounts.get("ConsolidatedOpeningNetWorth"));
+        var revenue = sumDetail(readAmount, consolidatedAmounts, "ConsolidatedRevenueLines");
         var expenses = ZERO;
         for (String function : getFunctions())
         {
-            var amount = sumDetail(read, result, function + "ExpenseLines");
-            result.put("Consolidated" + function + "ExpenseTotal", amount);
+            var amount = sumDetail(readAmount, consolidatedAmounts, function + "ExpenseLines");
+            consolidatedAmounts.put("Consolidated" + function + "ExpenseTotal", amount);
             expenses = expenses.add(amount);
         }
-        result.put("ConsolidatedOperatingExpenses", expenses);
+        consolidatedAmounts.put("ConsolidatedOperatingExpenses", expenses);
         for (String field : getFields("ExpenseLines"))
         {
             if (field.equals("OperatingExpenses"))
                 continue;
-            var amount = read.apply(field);
-            result.put("Consolidated" + field, amount);
+            var amount = readAmount.apply(field);
+            consolidatedAmounts.put("Consolidated" + field, amount);
             expenses = expenses.add(amount);
         }
-        var income = revenue.subtract(expenses);
-        result.put("ConsolidatedGrossIncome", revenue);
-        result.put("ConsolidatedTotalExpenses", expenses);
-        result.put("ConsolidatedNetIncome", income);
-        result.put("ConsolidatedChangeNetWorth", change);
-        result.put("ConsolidatedReportedIncome", income);
-        result.put("ConsolidatedDifference", StatementCalculations.roundToCents(change.subtract(income)));
-        return Collections.unmodifiableMap(result);
+        var netIncome = revenue.subtract(expenses);
+        consolidatedAmounts.put("ConsolidatedGrossIncome", revenue);
+        consolidatedAmounts.put("ConsolidatedTotalExpenses", expenses);
+        consolidatedAmounts.put("ConsolidatedNetIncome", netIncome);
+        consolidatedAmounts.put("ConsolidatedChangeNetWorth", netWorthChange);
+        consolidatedAmounts.put("ConsolidatedReportedIncome", netIncome);
+        consolidatedAmounts.put("ConsolidatedDifference",
+                                StatementCalculations.roundToCents(netWorthChange.subtract(netIncome)));
+        return Collections.unmodifiableMap(consolidatedAmounts);
     }
 
     /**
@@ -95,8 +96,8 @@ final class ConsolidatedReport
     {
         var input = new AccountingSchedules(source);
         var report = AccountingSchedules.buildReport(source);
-        var amounts = new LinkedHashMap<>(
-                consolidateStatements(key -> Objects.requireNonNull(report.amounts().get(key), key)));
+        var amounts = new LinkedHashMap<>(consolidateStatements(
+                fieldName -> Objects.requireNonNull(report.amounts().get(fieldName), fieldName)));
         amounts.put("ReconciliationDifference", report.amounts().get("ReconciliationDifference"));
         var warnings = new ArrayList<String>();
         for (var finding : ReturnValidation.validateReturn(source, () -> report))
@@ -104,10 +105,10 @@ final class ConsolidatedReport
         if (amounts.get("ConsolidatedDifference").signum() != 0)
             warnings.add(AccountingRegisters.formatRow("REVIEW", "ConsolidatedDifference",
                                                        amounts.get("ConsolidatedDifference")));
-        if (input.quarter != 4)
+        if (input.reportingQuarter != 4)
             warnings.add(AccountingRegisters.formatRow("REVIEW", "ReportingQuarter",
                                                        "Interim figures. Recalculate at year end."));
-        var review = input.readDate("LastBookReviewDate");
+        var lastBookReviewDate = input.readDate("LastBookReviewDate");
         for (String field : List.of("BranchName", "BranchType", "LastBookReviewDate"))
             if (input.readText(field).isBlank())
                 warnings.add(AccountingRegisters.formatRow("REVIEW", field, "Missing summary information."));
@@ -115,11 +116,11 @@ final class ConsolidatedReport
         lines.add(AccountingRegisters.formatRow("Field", "Value"));
         lines.add(AccountingRegisters.formatRow("BranchName", input.readText("BranchName")));
         lines.add(AccountingRegisters.formatRow("BranchType", input.readText("BranchType")));
-        lines.add(AccountingRegisters.formatRow("ReportingYear", input.year));
-        lines.add(AccountingRegisters.formatRow("ReportingQuarter", input.quarter));
-        lines.add(AccountingRegisters.formatRow("LastBookReviewDate", review));
+        lines.add(AccountingRegisters.formatRow("ReportingYear", input.reportingYear));
+        lines.add(AccountingRegisters.formatRow("ReportingQuarter", input.reportingQuarter));
+        lines.add(AccountingRegisters.formatRow("LastBookReviewDate", lastBookReviewDate));
         lines.add(AccountingRegisters.formatRow("WorkbookReportStatus",
-                                                input.quarter == 4 ? "FINAL" : "Incomplete"));
+                                                input.reportingQuarter == 4 ? "FINAL" : "Incomplete"));
         lines.add(AccountingRegisters.formatRow("NegativeReportFiled", "N/A"));
         lines.add(AccountingRegisters.formatRow("ReviewFindings", warnings.size()));
         amounts.forEach((field, amount) -> lines.add(AccountingRegisters.formatRow(field, amount)));

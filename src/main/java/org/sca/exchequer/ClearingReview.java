@@ -51,7 +51,7 @@ final class ClearingReview
         {
             Objects.requireNonNull(issued);
             Objects.requireNonNull(cleared);
-            if (cleared.filter(d -> d.isBefore(issued)).isPresent())
+            if (cleared.filter(clearingDate -> clearingDate.isBefore(issued)).isPresent())
                 throw new IllegalArgumentException("Clearing precedes issue");
         }
 
@@ -66,8 +66,9 @@ final class ClearingReview
         {
             if (issued.isAfter(cutoff))
                 return ClearingStatus.OUTSIDE_PERIOD;
-            return cleared.filter(d -> !d.isAfter(cutoff)).isPresent() ? ClearingStatus.CLEARED
-                                                                       : ClearingStatus.OUTSTANDING;
+            return cleared.filter(clearingDate -> !clearingDate.isAfter(cutoff)).isPresent()
+                    ? ClearingStatus.CLEARED
+                    : ClearingStatus.OUTSTANDING;
         }
     }
 
@@ -88,7 +89,7 @@ final class ClearingReview
         {
             date = LocalDate.parse(issued);
         }
-        catch (DateTimeParseException e)
+        catch (DateTimeParseException exception)
         {
             return new ReviewDecision(ReviewAction.CORRECT_ISSUE_DATE, Optional.empty());
         }
@@ -99,7 +100,7 @@ final class ClearingReview
             return new ReviewDecision(ReviewAction.SHOW_STATUS,
                                       Optional.of(new Payment(date, cleared).determineStatusAt(cutoff)));
         }
-        catch (DateTimeParseException | IllegalArgumentException e)
+        catch (DateTimeParseException | IllegalArgumentException exception)
         {
             return new ReviewDecision(ReviewAction.CORRECT_STATEMENT_DATE, Optional.empty());
         }

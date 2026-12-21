@@ -45,42 +45,53 @@ enum CategorySchedules
         lines.add(AccountingRegisters.formatRow("Schedule", "Sources", "Date", "Party", "Notes", "Amount"));
         for (var category : values())
         {
-            int first = lines.size();
+            int firstDetailLine = lines.size();
             var total = ZERO;
             if (category == OtherIncome || category == BadDebt)
             {
-                for (int i = 0; i < getFields("CarryAmount").size(); i++)
+                for (int openingItemIndex = 0; openingItemIndex < getFields("CarryAmount").size();
+                     openingItemIndex++)
                 {
-                    String key = getFields("CarryAmount").get(i);
-                    var amount = input.readNumber(key);
+                    String openingAmountField = getFields("CarryAmount").get(openingItemIndex);
+                    var amount = input.readNumber(openingAmountField);
                     if (amount.signum() != (category == OtherIncome ? -1 : 1))
                         continue;
-                    var reversed = input.readDate(getFields("CarryReversalDate").get(i));
-                    if (reversed == null || reversed.getMonthValue() > input.quarter * 3 ||
-                            input.readText(getFields("CarryAccount").get(i)).equalsIgnoreCase(input.readText("AccountName_10")))
+                    var reversed = input.readDate(getFields("CarryReversalDate").get(openingItemIndex));
+                    if (reversed == null || reversed.getMonthValue() > input.reportingQuarter * 3 ||
+                        input.readText(getFields("CarryAccount").get(openingItemIndex))
+                                .equalsIgnoreCase(input.readText("AccountName_10")))
                         continue;
-                    if (category == BadDebt && i == 0)
-                        warnings.add("Workbook may skip " + key + " in SupportBadDebt. Included once for review.");
-                    if (reversed.getYear() != input.year)
-                        warnings.add(key + " reversal year differs from ReportingYear. Verify the month-based selection.");
-                    amounts.put(getFields("Support" + category).get(lines.size() - first), amount.abs());
-                    lines.add(AccountingRegisters.formatRow(category, key, reversed, input.readText(getFields("CarryPayee").get(i)),
-                            input.readText(getFields("CarryNotes").get(i)), amount.abs()));
+                    if (category == BadDebt && openingItemIndex == 0)
+                        warnings.add("Workbook may skip " + openingAmountField +
+                                     " in SupportBadDebt. Included once for review.");
+                    if (reversed.getYear() != input.reportingYear)
+                        warnings.add(
+                                openingAmountField +
+                                " reversal year differs from ReportingYear. Verify the month-based selection.");
+                    amounts.put(getFields("Support" + category).get(lines.size() - firstDetailLine),
+                                amount.abs());
+                    lines.add(AccountingRegisters.formatRow(
+                            category, openingAmountField, reversed,
+                            input.readText(getFields("CarryPayee").get(openingItemIndex)),
+                            input.readText(getFields("CarryNotes").get(openingItemIndex)), amount.abs()));
                     total = total.add(amount.abs());
                 }
             }
-            for (int i = 0; i < getFields("LedgerIssueDate").size(); i++)
+            for (int transactionIndex = 0; transactionIndex < getFields("LedgerIssueDate").size();
+                 transactionIndex++)
             {
-                if (ledger.get(getFields("LedgerActive").get(i)).signum() == 0 ||
-                        ledger.get(getFields("LedgerCurrentRecognition").get(i)).signum() == 0)
+                if (ledger.get(getFields("LedgerActive").get(transactionIndex)).signum() == 0 ||
+                    ledger.get(getFields("LedgerCurrentRecognition").get(transactionIndex)).signum() == 0)
                     continue;
                 var sources = new StringJoiner(", ");
-                var amount = category.calculateTransactionAmount(input, ledger, i, sources);
+                var amount = category.calculateTransactionAmount(input, ledger, transactionIndex, sources);
                 if (amount.signum() == 0)
                     continue;
-                amounts.put(getFields("Support" + category).get(lines.size() - first), amount);
-                lines.add(AccountingRegisters.formatRow(category, sources, input.readDate(getFields("LedgerIssueDate").get(i)),
-                        input.readText(getFields("LedgerPayee").get(i)), input.readText(getFields("LedgerNotes").get(i)), amount));
+                amounts.put(getFields("Support" + category).get(lines.size() - firstDetailLine), amount);
+                lines.add(AccountingRegisters.formatRow(
+                        category, sources, input.readDate(getFields("LedgerIssueDate").get(transactionIndex)),
+                        input.readText(getFields("LedgerPayee").get(transactionIndex)),
+                        input.readText(getFields("LedgerNotes").get(transactionIndex)), amount));
                 total = total.add(amount);
             }
             amounts.put("Support" + category + "Total", total);
@@ -94,25 +105,26 @@ enum CategorySchedules
      * ledger sign on this form, as do the expense schedules. Donations received retain it.
      * @param input named classifications and merchant relationship
      * @param ledger signed split amounts
-     * @param index zero-based transaction index
+     * @param transactionIndex zero-based transaction index
      * @param sources contributing input names for the printed trace
      * @return amount in the support form's sign convention
      */
-    private BigDecimal calculateTransactionAmount(AccountingSchedules input, Map<String, BigDecimal> ledger, int index, StringJoiner sources)
+    private BigDecimal calculateTransactionAmount(AccountingSchedules input, Map<String, BigDecimal> ledger,
+                                                  int transactionIndex, StringJoiner sources)
     {
         var amount = ZERO;
-        for (int part = 1; part <= 4; part++)
+        for (int splitNumber = 1; splitNumber <= 4; splitNumber++)
         {
-            String prefix = "Split" + part;
-            String field = getFields(prefix + side).get(index);
-            var signed = ledger.get(getFields(prefix + "Signed").get(index));
+            String prefix = "Split" + splitNumber;
+            String field = getFields(prefix + side).get(transactionIndex);
+            var signed = ledger.get(getFields(prefix + "Signed").get(transactionIndex));
             if (signed.signum() == 0)
                 continue;
             if (input.matchesSetting(field, label) || (this == DonationsPaid &&
                     input.matchesSetting(field, "ExpenseLabelMerchantRemittance") &&
                     input.readNumber("MerchantSameEntity").signum() == 0))
             {
-                sources.add(getFields(prefix + "Amount").get(index));
+                sources.add(getFields(prefix + "Amount").get(transactionIndex));
                 amount = amount.add(signed);
             }
         }

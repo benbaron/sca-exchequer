@@ -46,7 +46,8 @@ final class ReturnValidation
     private ReturnValidation(Function<String, String> source)
     {
         input = new AccountingSchedules(source);
-        namedFunds = getFields("FundName").stream().anyMatch(key -> !input.readText(key).isBlank());
+        namedFunds =
+                getFields("FundName").stream().anyMatch(fieldName -> !input.readText(fieldName).isBlank());
     }
 
     /**
@@ -75,10 +76,10 @@ final class ReturnValidation
         {
             audit = new ReturnValidation(source);
         }
-        catch (IllegalArgumentException | ArithmeticException e)
+        catch (IllegalArgumentException | ArithmeticException exception)
         {
             return List.of(new ValidationFinding(FindingLevel.ERROR, "ReportingPeriod",
-                    "Check ReportingYear and ReportingQuarter. " + e.getMessage()));
+                    "Check ReportingYear and ReportingQuarter. " + exception.getMessage()));
         }
         audit.validateNames("AccountName");
         audit.validateNames("FundName");
@@ -112,21 +113,21 @@ final class ReturnValidation
                 findings.add(new ValidationFinding(FindingLevel.REVIEW, section, warning));
             return true;
         }
-        catch (IllegalArgumentException | ArithmeticException e)
+        catch (IllegalArgumentException | ArithmeticException exception)
         {
-            recordError(section, "Calculation incomplete. " + e.getMessage());
+            recordError(section, "Calculation incomplete. " + exception.getMessage());
             return false;
         }
     }
 
     /**
      * Records a problem at its source.
-     * @param key accounting field
+     * @param fieldName accounting field
      * @param reason failed condition
      */
-    private void recordError(String key, String reason)
+    private void recordError(String fieldName, String reason)
     {
-        findings.add(new ValidationFinding(FindingLevel.ERROR, key, reason));
+        findings.add(new ValidationFinding(FindingLevel.ERROR, fieldName, reason));
     }
 
     /**
@@ -138,60 +139,60 @@ final class ReturnValidation
         var seen = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
         for (String group : groups)
         {
-            for (String key : getFields(group))
+            for (String fieldName : getFields(group))
             {
-                String label = input.readText(key).strip();
+                String label = input.readText(fieldName).strip();
                 if (label.isEmpty() || label.equals("-"))
                     continue;
-                String first = seen.putIfAbsent(label, key);
+                String first = seen.putIfAbsent(label, fieldName);
                 if (first != null)
-                    recordError(key, "Duplicates " + first);
+                    recordError(fieldName, "Duplicates " + first);
             }
         }
     }
 
     /**
      * Reports malformed dates while retaining other checks on the record.
-     * @param key named date field
+     * @param fieldName named date field
      * @return parsed date or null for blank or invalid input
      */
-    private LocalDate validateDate(String key)
+    private LocalDate validateDate(String fieldName)
     {
         try
         {
-            return input.readDate(key);
+            return input.readDate(fieldName);
         }
-        catch (IllegalArgumentException e)
+        catch (IllegalArgumentException exception)
         {
-            recordError(key, "Expected a valid date");
+            recordError(fieldName, "Expected a valid date");
             return null;
         }
     }
 
     /**
      * Checks a required source without substituting a default.
-     * @param key named input
+     * @param fieldName named input
      */
-    private void requireField(String key)
+    private void requireField(String fieldName)
     {
-        if (input.readText(key).isBlank())
-            recordError(key, "Required");
+        if (input.readText(fieldName).isBlank())
+            recordError(fieldName, "Required");
     }
 
     /**
      * Reads an optional decimal and records a malformed entry separately.
-     * @param key named amount
+     * @param fieldName named amount
      * @return amount or null for invalid input
      */
-    private BigDecimal validateAmount(String key)
+    private BigDecimal validateAmount(String fieldName)
     {
         try
         {
-            return input.readNumber(key);
+            return input.readNumber(fieldName);
         }
-        catch (IllegalArgumentException e)
+        catch (IllegalArgumentException exception)
         {
-            recordError(key, "Expected a decimal amount");
+            recordError(fieldName, "Expected a decimal amount");
             return null;
         }
     }
@@ -199,33 +200,33 @@ final class ReturnValidation
     /** Checks unresolved prior-year items independently of the bank register. */
     private void validateOpeningItems()
     {
-        for (int i = 0; i < getFields("CarryAmount").size(); i++)
+        for (int openingItemIndex = 0; openingItemIndex < getFields("CarryAmount").size(); openingItemIndex++)
         {
-            var value = validateAmount(getFields("CarryAmount").get(i));
+            var value = validateAmount(getFields("CarryAmount").get(openingItemIndex));
             if (value == null || value.signum() == 0)
                 continue;
-            String receivedKey = getFields("CarryReceivedDate").get(i);
-            String clearedKey = getFields("CarryClearingDate").get(i);
-            String reversalKey = getFields("CarryReversalDate").get(i);
-            var received = validateDate(receivedKey);
-            var issued = validateDate(getFields("CarryIssueDate").get(i));
-            var cleared = validateDate(clearedKey);
-            var reversed = validateDate(reversalKey);
-            requireField(receivedKey);
-            requireField(getFields("CarryPayee").get(i));
-            requireField(getFields("CarryNotes").get(i));
-            requireField(getFields("CarryAccount").get(i));
-            validateClassification(getFields("CarryAccount").get(i), getFields("AccountName"));
-            if (received != null && received.getYear() >= input.year)
-                recordError(receivedKey, "Opening items must predate ReportingYear");
+            String receivedDateField = getFields("CarryReceivedDate").get(openingItemIndex);
+            String clearingDateField = getFields("CarryClearingDate").get(openingItemIndex);
+            String reversalDateField = getFields("CarryReversalDate").get(openingItemIndex);
+            var received = validateDate(receivedDateField);
+            var issued = validateDate(getFields("CarryIssueDate").get(openingItemIndex));
+            var cleared = validateDate(clearingDateField);
+            var reversed = validateDate(reversalDateField);
+            requireField(receivedDateField);
+            requireField(getFields("CarryPayee").get(openingItemIndex));
+            requireField(getFields("CarryNotes").get(openingItemIndex));
+            requireField(getFields("CarryAccount").get(openingItemIndex));
+            validateClassification(getFields("CarryAccount").get(openingItemIndex), getFields("AccountName"));
+            if (received != null && received.getYear() >= input.reportingYear)
+                recordError(receivedDateField, "Opening items must predate ReportingYear");
             if (received != null && issued != null && received.isBefore(issued))
-                recordError(receivedKey, "Received before issue");
+                recordError(receivedDateField, "Received before issue");
             if (received != null && cleared != null && cleared.isBefore(received))
-                recordError(clearedKey, "Cleared before receipt");
+                recordError(clearingDateField, "Cleared before receipt");
             if (reversed != null && cleared != null)
-                recordError(reversalKey, "Opening item also has " + clearedKey);
-            if (reversed != null && reversed.getYear() != input.year)
-                recordError(reversalKey, "Outside ReportingYear");
+                recordError(reversalDateField, "Opening item also has " + clearingDateField);
+            if (reversed != null && reversed.getYear() != input.reportingYear)
+                recordError(reversalDateField, "Outside ReportingYear");
         }
     }
 
@@ -244,12 +245,12 @@ final class ReturnValidation
 
     /**
      * Rejects mixed transfers and write-offs before a signed total can obscure them.
-     * @param i zero-based ledger entry
+     * @param transactionIndex zero-based ledger entry
      * @param categories distinct classifications used by nonzero splits
      */
-    private void validateCombination(int i, Set<String> categories)
+    private void validateCombination(int transactionIndex, Set<String> categories)
     {
-        String first = getFields("Split1Amount").get(i);
+        String first = getFields("Split1Amount").get(transactionIndex);
         if (categories.size() > 1)
         {
             for (String label : List.of("ExpenseLabelBadDebt", "ExpenseLabelTransferOut",
@@ -266,105 +267,110 @@ final class ReturnValidation
         }
         if (!input.readText("ExpenseLabelBadDebt").isBlank() &&
             categories.contains(input.readText("ExpenseLabelBadDebt")) &&
-            !input.readText(getFields("LedgerReversalDate").get(i)).isBlank())
-            recordError(getFields("LedgerReversalDate").get(i), "A bad-debt entry cannot be reversed");
+            !input.readText(getFields("LedgerReversalDate").get(transactionIndex)).isBlank())
+            recordError(getFields("LedgerReversalDate").get(transactionIndex),
+                        "A bad-debt entry cannot be reversed");
     }
 
     /** Visits every split, including entries following a blank or invalid amount. */
     private void validateLedger()
     {
-        for (int i = 0; i < getFields("LedgerIssueDate").size(); i++)
+        for (int transactionIndex = 0; transactionIndex < getFields("LedgerIssueDate").size();
+             transactionIndex++)
         {
             var categories = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
-            boolean gap = false;
-            for (int n = 1; n <= 4; n++)
+            boolean hasSplitGap = false;
+            for (int splitNumber = 1; splitNumber <= 4; splitNumber++)
             {
-                String part = "Split" + n;
-                String key = getFields(part + "Amount").get(i);
-                var value = validateAmount(key);
+                String splitPrefix = "Split" + splitNumber;
+                String fieldName = getFields(splitPrefix + "Amount").get(transactionIndex);
+                var value = validateAmount(fieldName);
                 if (value == null || value.signum() == 0)
                 {
-                    if (value != null && (!input.readText(getFields(part + "Expense").get(i)).isBlank()
-                            || !input.readText(getFields(part + "Revenue").get(i)).isBlank()))
-                        recordError(key, "Category without an amount");
-                    gap = true;
+                    if (value != null &&
+                        (!input.readText(getFields(splitPrefix + "Expense").get(transactionIndex))
+                                  .isBlank() ||
+                         !input.readText(getFields(splitPrefix + "Revenue").get(transactionIndex))
+                                  .isBlank()))
+                        recordError(fieldName, "Category without an amount");
+                    hasSplitGap = true;
                     continue;
                 }
-                if (gap)
-                    recordError(key, "Fill earlier splits first");
-                categories.add(input.readText(getFields(part + "Revenue").get(i))
-                        + input.readText(getFields(part + "Expense").get(i)));
-                validateSplit(part, i);
+                if (hasSplitGap)
+                    recordError(fieldName, "Fill earlier splits first");
+                categories.add(input.readText(getFields(splitPrefix + "Revenue").get(transactionIndex))
+                        + input.readText(getFields(splitPrefix + "Expense").get(transactionIndex)));
+                validateSplit(splitPrefix, transactionIndex);
             }
             if (!categories.isEmpty())
             {
-                validateTransaction(i);
-                validateCombination(i, categories);
+                validateTransaction(transactionIndex);
+                validateCombination(transactionIndex, categories);
             }
         }
     }
 
     /**
      * Checks transaction identity, timing and event order.
-     * @param i zero-based ledger entry
+     * @param transactionIndex zero-based ledger entry
      */
-    private void validateTransaction(int i)
+    private void validateTransaction(int transactionIndex)
     {
         for (String field : List.of("LedgerAccount", "LedgerIssueDate", "LedgerPayee", "LedgerNotes",
                                     "LedgerBankTiming", "LedgerRecognitionTiming"))
-            requireField(getFields(field).get(i));
-        String issueKey = getFields("LedgerIssueDate").get(i);
-        String clearKey = getFields("LedgerClearingDate").get(i);
-        String reverseKey = getFields("LedgerReversalDate").get(i);
-        var issued = validateDate(issueKey);
-        var cleared = validateDate(clearKey);
-        var reversed = validateDate(reverseKey);
-        var transfer = validateDate(getFields("LedgerParty").get(i));
-        if (issued != null && issued.getYear() != input.year)
-            recordError(issueKey, "Outside ReportingYear");
-        if (cleared != null && cleared.getYear() != input.year)
-            recordError(clearKey, "Outside ReportingYear");
+            requireField(getFields(field).get(transactionIndex));
+        String issueDateField = getFields("LedgerIssueDate").get(transactionIndex);
+        String clearingDateField = getFields("LedgerClearingDate").get(transactionIndex);
+        String reversalDateField = getFields("LedgerReversalDate").get(transactionIndex);
+        var issued = validateDate(issueDateField);
+        var cleared = validateDate(clearingDateField);
+        var reversed = validateDate(reversalDateField);
+        var transfer = validateDate(getFields("LedgerParty").get(transactionIndex));
+        if (issued != null && issued.getYear() != input.reportingYear)
+            recordError(issueDateField, "Outside ReportingYear");
+        if (cleared != null && cleared.getYear() != input.reportingYear)
+            recordError(clearingDateField, "Outside ReportingYear");
         if (cleared != null && issued != null && cleared.isBefore(issued))
-            recordError(clearKey, "Precedes " + issueKey);
+            recordError(clearingDateField, "Precedes " + issueDateField);
         if (transfer != null && cleared != null && transfer.isAfter(cleared))
-            recordError(clearKey, "Precedes check or transfer date");
+            recordError(clearingDateField, "Precedes check or transfer date");
         if (reversed != null &&
-            (reversed.getYear() != input.year || issued != null && reversed.isBefore(issued) ||
+            (reversed.getYear() != input.reportingYear || issued != null && reversed.isBefore(issued) ||
              cleared != null && reversed.isBefore(cleared)))
-            recordError(reverseKey, "Check reporting year, issue and clearing dates");
-        String bank = getFields("LedgerBankTiming").get(i);
-        String recognition = getFields("LedgerRecognitionTiming").get(i);
+            recordError(reversalDateField, "Check reporting year, issue and clearing dates");
+        String bank = getFields("LedgerBankTiming").get(transactionIndex);
+        String recognition = getFields("LedgerRecognitionTiming").get(transactionIndex);
         validateClassification(bank, TIMINGS);
         validateClassification(recognition, TIMINGS);
-        validateClassification(getFields("LedgerAccount").get(i), getFields("AccountName"));
+        validateClassification(getFields("LedgerAccount").get(transactionIndex), getFields("AccountName"));
         if (namedFunds)
         {
-            String fund = getFields("LedgerFund").get(i);
+            String fund = getFields("LedgerFund").get(transactionIndex);
             requireField(fund);
             validateClassification(fund, getFields("FundName"));
         }
         if (!input.matchesSetting(bank, "CurrentTiming") &&
             !input.matchesSetting(recognition, "CurrentTiming") &&
-            input.readText(getFields("LedgerCardMerchant").get(i)).isBlank())
+            input.readText(getFields("LedgerCardMerchant").get(transactionIndex)).isBlank())
             recordError(bank, "Either bank or budget timing must be current without a merchant");
     }
 
     /**
      * Checks classification and required references before totals obscure individual splits.
-     * @param part split prefix
-     * @param i zero-based ledger entry
+     * @param splitPrefix split prefix
+     * @param transactionIndex zero-based ledger entry
      */
-    private void validateSplit(String part, int i)
+    private void validateSplit(String splitPrefix, int transactionIndex)
     {
-        String expense = getFields(part + "Expense").get(i);
-        String revenue = getFields(part + "Revenue").get(i);
-        String function = getFields(part + "Function").get(i);
+        String expense = getFields(splitPrefix + "Expense").get(transactionIndex);
+        String revenue = getFields(splitPrefix + "Revenue").get(transactionIndex);
+        String function = getFields(splitPrefix + "Function").get(transactionIndex);
         boolean spending = !input.readText(expense).isBlank();
         validateClassification(expense, EXPENSES);
         validateClassification(revenue, REVENUES);
         validateClassification(function, FUNCTIONS);
         if (input.readText(expense).isBlank() == input.readText(revenue).isBlank())
-            recordError(getFields(part + "Amount").get(i),
+            recordError(getFields(splitPrefix + "Amount").get(transactionIndex),
                         "Select exactly one of " + revenue + " and " + expense);
         if (spending)
             requireField(function);
@@ -374,13 +380,15 @@ final class ReturnValidation
                 || input.matchesSetting(revenue, "RevenueLabelDepositReturned");
         if (advance && !input.matchesSetting(function, "ActivityLabel"))
             recordError(function, "Advances and security deposits require ActivityLabel");
-        String bank = getFields("LedgerBankTiming").get(i);
+        String bank = getFields("LedgerBankTiming").get(transactionIndex);
         if (input.matchesSetting(expense, "ExpenseLabelTaxRemitted") &&
             !input.matchesSetting(bank, "CurrentTiming"))
             recordError(bank, "Tax remittance requires CurrentTiming");
-        if (input.matchesSetting(revenue, "RevenueLabelTaxCollected")
-                && !input.matchesSetting(getFields("LedgerRecognitionTiming").get(i), "CurrentTiming"))
-            recordError(getFields("LedgerRecognitionTiming").get(i), "Tax collection requires CurrentTiming");
+        if (input.matchesSetting(revenue, "RevenueLabelTaxCollected") &&
+            !input.matchesSetting(getFields("LedgerRecognitionTiming").get(transactionIndex),
+                                  "CurrentTiming"))
+            recordError(getFields("LedgerRecognitionTiming").get(transactionIndex),
+                        "Tax collection requires CurrentTiming");
         if ((advance && spending || input.matchesSetting(expense, "ExpenseLabelTransferOut") ||
              input.matchesSetting(revenue, "RevenueLabelTransferIn")) &&
             !input.matchesSetting(bank, "CurrentTiming"))
@@ -390,42 +398,42 @@ final class ReturnValidation
                 || input.matchesSetting(revenue, "RevenueLabelEvents")
                 || input.matchesSetting(revenue, "RevenueLabelDemonstrations")
                 || input.matchesSetting(expense, "ExpenseLabelEventRefunds"))
-            requireField(getFields("LedgerBudgetItem").get(i));
+            requireField(getFields("LedgerBudgetItem").get(transactionIndex));
         if (input.matchesSetting(expense, "ExpenseLabelMerchantFees")
                 || input.matchesSetting(expense, "ExpenseLabelMerchantRemittance"))
-            requireField(getFields("LedgerCardMerchant").get(i));
+            requireField(getFields("LedgerCardMerchant").get(transactionIndex));
         boolean inventory = input.matchesSetting(expense, "ExpenseLabelInventory")
                 || input.matchesSetting(revenue, "RevenueLabelInventorySales");
         if (inventory || input.matchesSetting(expense, "ExpenseLabelEquipment")
                 || input.matchesSetting(revenue, "RevenueLabelAssetSales"))
-            validateItem(part, i, inventory);
+            validateItem(splitPrefix, transactionIndex, inventory);
     }
 
     /**
      * Resolves item references against declared asset classes.
-     * @param part split prefix
-     * @param i zero-based ledger entry
+     * @param splitPrefix split prefix
+     * @param transactionIndex zero-based ledger entry
      * @param inventory whether the classification requires inventory
      */
-    private void validateItem(String part, int i, boolean inventory)
+    private void validateItem(String splitPrefix, int transactionIndex, boolean inventory)
     {
-        String key = getFields(part + "Item").get(i);
-        String quantity = getFields(part + "Quantity").get(i);
+        String fieldName = getFields(splitPrefix + "Item").get(transactionIndex);
+        String quantity = getFields(splitPrefix + "Quantity").get(transactionIndex);
         requireField(quantity);
         validateAmount(quantity);
-        var id = validateAmount(key);
-        if (id == null)
+        var itemId = validateAmount(fieldName);
+        if (itemId == null)
             return;
-        if (id.signum() <= 0 || id.stripTrailingZeros().scale() > 0
-                || id.compareTo(BigDecimal.valueOf(getFields("ItemClass").size())) > 0)
+        if (itemId.signum() <= 0 || itemId.stripTrailingZeros().scale() > 0
+                || itemId.compareTo(BigDecimal.valueOf(getFields("ItemClass").size())) > 0)
         {
-            recordError(key, "Expected a valid item number");
+            recordError(fieldName, "Expected a valid item number");
             return;
         }
-        String type = getFields("ItemClass").get(id.intValueExact() - 1);
+        String type = getFields("ItemClass").get(itemId.intValueExact() - 1);
         var allowed = inventory ? List.of("Inventory") : List.of("FiveYear", "SevenYear", "Regalia");
-        if (allowed.stream().noneMatch(t -> input.readText(type).equalsIgnoreCase(t)
-                || input.matchesSetting(type, "AssetLabel" + t)))
-            recordError(key, "Category conflicts with " + type);
+        if (allowed.stream().noneMatch(assetClass -> input.readText(type).equalsIgnoreCase(assetClass)
+                || input.matchesSetting(type, "AssetLabel" + assetClass)))
+            recordError(fieldName, "Category conflicts with " + type);
     }
 }
