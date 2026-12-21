@@ -226,6 +226,32 @@ The tab-separated output includes separate totals for each schedule.
   Unknown merchants generate warnings and stay outside configured channel
   totals. Check the merchant configuration before using those totals.
 
+## Income and expense support schedules
+
+Run `java -jar target/sca-exchequer-0.7.0.jar categories examples/categories.txt`.
+Each tab-separated detail line names the contributing ledger splits or
+opening amount. Read each Total by adding its detail once. Dates identify
+ledger issue dates or opening reversals.
+
+The forms combine matching splits within each active, currently recognized
+transaction, skipping zero results. They apply no separate issue-quarter
+filter. Donations received keep their ledger sign. Advertising, bad debts,
+fees and honoraria, insurance, other expenses and donations paid reverse
+the signed expense amounts. Donations paid include merchant remittances
+when `MerchantSameEntity` is zero. Other income also reverses the ledger
+sign, so the example's 8 receipt contributes −8 to this support form.
+
+Two schedules include opening reversals first. A reversed payment of 30
+brings example other income to 22. A reversed receipt of 12 plus a ledger
+bad debt of 6 yields 18. Clearing alone contributes nothing. The template
+excludes the account identified by `AccountName_10` and compares reversal
+month with quarter end. Java warns about a different reversal year.
+
+The workbook's first bad-debt selector can advance past a qualifying
+`CarryAmount_1`. Java includes each eligible opening reversal once and
+warns about that first-row discrepancy. It reads the opening items directly
+to avoid following inconsistent workbook lookup references.
+
 ## Transaction and payment registers
 
 Run any of the [register commands](docs/REGISTERS.md) with a sparse ledger file.
