@@ -17,22 +17,22 @@ class ConsolidatedReportTest
      * Extends the first-quarter example through the April clearance of the outstanding payment.
      * @throws IOException if the example is unavailable
      */
-    @BeforeEach void load() throws IOException
+    @BeforeEach void loadFixture() throws IOException
     {
         try (var reader = Files.newBufferedReader(Path.of("examples/consolidated.txt")))
         {
             input.load(reader);
         }
-        Main.normalize(input);
+        ExchequerCli.normalizeInputs(input);
         for (int month = 4; month <= 12; month++)
-            input.setProperty("Bank1" + WorkbookNames.months().get(month) + "Statement", "50");
+            input.setProperty("Bank1" + WorkbookNames.getMonths().get(month) + "Statement", "50");
     }
 
     /** A balanced interim report still needs a year-end calculation. */
-    @Test void interim()
+    @Test void verifyInterim()
     {
         input.setProperty("ReportingQuarter", "3");
-        var result = ConsolidatedReport.render(input::getProperty);
+        var result = ConsolidatedReport.buildReport(input::getProperty);
         assertTrue(result.lines().contains("WorkbookReportStatus\tIncomplete"));
         assertTrue(result.lines().contains("LastBookReviewDate\t2026-02-14"));
         assertEquals(0, result.amounts().get("ReconciliationDifference").signum());
@@ -41,11 +41,11 @@ class ConsolidatedReportTest
     }
 
     /** A final period retains both financial differences and the bank finding. */
-    @Test void finalWithDifference()
+    @Test void verifyFinalWithDifference()
     {
         input.setProperty("ReportingQuarter", "4");
         input.setProperty("Bank1DecemberStatement", "50.01");
-        var result = ConsolidatedReport.render(input::getProperty);
+        var result = ConsolidatedReport.buildReport(input::getProperty);
         assertTrue(result.lines().contains("WorkbookReportStatus\tFINAL"));
         for (String key : new String[]{"ReconciliationDifference", "ConsolidatedDifference"})
         {
@@ -56,11 +56,11 @@ class ConsolidatedReportTest
     }
 
     /** A missing review date remains blank and does not inherit a signature date. */
-    @Test void missingReview()
+    @Test void verifyMissingReview()
     {
         input.remove("LastBookReviewDate");
         input.setProperty("ExchequerSignedDate", "2026-04-01");
-        var result = ConsolidatedReport.render(input::getProperty);
+        var result = ConsolidatedReport.buildReport(input::getProperty);
         assertTrue(result.lines().contains("LastBookReviewDate\t"));
         assertTrue(result.warnings().stream().anyMatch(w -> w.contains("LastBookReviewDate")));
     }

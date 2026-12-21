@@ -9,17 +9,17 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.sca.exchequer.ClearingReview.*;
 
 /** Checks formula family membership and historical clearing decisions. */
-class SemanticsTest
+class FormulaSemanticsTest
 {
     /**
      * Checks that each cataloged formula belongs to exactly one family.
      *
      * @throws Exception if the formula catalogs cannot be processed
      */
-    @Test void everyFormulaExactlyOnce() throws Exception
+    @Test void verifyUniqueFormulaCoverage() throws Exception
     {
         var columns = new HashMap<String, BitSet>();
-        try (var families = FormulaFamily.all())
+        try (var families = FormulaFamily.streamFamilies())
         {
             families.forEach(f ->
             {
@@ -34,7 +34,7 @@ class SemanticsTest
             });
         }
         try (var reader = new BufferedReader(new InputStreamReader(
-                     Main.class.getResourceAsStream("/formulas.tsv"), StandardCharsets.UTF_8)))
+                     ExchequerCli.class.getResourceAsStream("/formulas.tsv"), StandardCharsets.UTF_8)))
         {
             String line;
             while ((line = reader.readLine()) != null)
@@ -52,33 +52,35 @@ class SemanticsTest
     }
 
     /** Checks that routing, validation, accounting and anomalous references have distinct roles. */
-    @Test void routeAndValidationAreSeparate()
+    @Test void verifyRouteAndValidationAreSeparate()
     {
-        assertEquals("message-routing", FormulaFamily.lookup("Ledger!FE2").role());
-        assertEquals("validation", FormulaFamily.lookup("Ledger!FP103").role());
-        assertEquals("accounting-rule", FormulaFamily.lookup("Ledger!U103").role());
-        assertEquals("cross-row-review", FormulaFamily.lookup("Ledger!U72").role());
-        assertEquals("cross-row-review", FormulaFamily.lookup("Ledger!AC72").role());
+        assertEquals("message-routing", FormulaFamily.findFamily("Ledger!FE2").role());
+        assertEquals("validation", FormulaFamily.findFamily("Ledger!FP103").role());
+        assertEquals("accounting-rule", FormulaFamily.findFamily("Ledger!U103").role());
+        assertEquals("cross-row-review", FormulaFamily.findFamily("Ledger!U72").role());
+        assertEquals("cross-row-review", FormulaFamily.findFamily("Ledger!AC72").role());
         for (var col : List.of("FP", "FU", "GE", "GI", "GK", "GN"))
         {
-            assertEquals("cross-row-review", FormulaFamily.lookup("Ledger!" + col + 72).role());
-            assertEquals("broken", FormulaFamily.lookup("Ledger!" + col + 66).role());
+            assertEquals("cross-row-review", FormulaFamily.findFamily("Ledger!" + col + 72).role());
+            assertEquals("broken", FormulaFamily.findFamily("Ledger!" + col + 66).role());
         }
     }
 
     /** Checks the same payment before issue, while pending and after clearance. */
-    @Test void historicalCutoff()
+    @Test void verifyHistoricalCutoff()
     {
         var issued = LocalDate.of(2026, 9, 29);
         var cleared = issued.plusDays(3);
         var payment = new Payment(issued, Optional.of(cleared));
-        assertEquals(Status.OUTSIDE_PERIOD, payment.at(issued.minusDays(1)));
-        assertEquals(Status.OUTSTANDING, payment.at(issued.plusDays(1)));
-        assertEquals(Status.CLEARED, payment.at(cleared));
-        assertEquals(Status.OUTSTANDING, payment.at(issued.plusDays(1)));
-        assertEquals(Optional.of(Status.OUTSTANDING), review(issued.toString(), "", cleared).status());
+        assertEquals(ClearingStatus.OUTSIDE_PERIOD, payment.determineStatusAt(issued.minusDays(1)));
+        assertEquals(ClearingStatus.OUTSTANDING, payment.determineStatusAt(issued.plusDays(1)));
+        assertEquals(ClearingStatus.CLEARED, payment.determineStatusAt(cleared));
+        assertEquals(ClearingStatus.OUTSTANDING, payment.determineStatusAt(issued.plusDays(1)));
+        assertEquals(Optional.of(ClearingStatus.OUTSTANDING),
+                     reviewPayment(issued.toString(), "", cleared).status());
         for (var invalid : List.of(" ", "not cashed", "2026-09-28", "2026-02-30"))
-            assertEquals(Action.CORRECT_STATEMENT_DATE, review(issued.toString(), invalid, cleared).action());
-        assertEquals(Action.CORRECT_ISSUE_DATE, review("invalid", "", cleared).action());
+            assertEquals(ReviewAction.CORRECT_STATEMENT_DATE,
+                         reviewPayment(issued.toString(), invalid, cleared).action());
+        assertEquals(ReviewAction.CORRECT_ISSUE_DATE, reviewPayment("invalid", "", cleared).action());
     }
 }

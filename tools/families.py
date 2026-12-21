@@ -8,16 +8,16 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'src/main/resources'
 TOKEN = re.compile(r'''"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\w.$])(\$?[A-Z]{1,3})([1-9][0-9]*)(?![\w(!])''')
 CELL = re.compile(r'([A-Z]+)([0-9]+)')
-def normalize(expression, row):
+def normalize_formula(expression, row):
     """Express relative row references as offsets so vertically copied formulas group together."""
-    def move(m):
+    def shift_reference(m):
         """Rewrite a matched relative row while preserving quoted text and sheet names."""
         if not m[1]:
             return m[0]
         return f'{m[1]}[{int(m[2])-row:+}]'
-    return TOKEN.sub(move, expression)
+    return TOKEN.sub(shift_reference, expression)
 
-def role(sheet, col, row, expr):
+def classify_role(sheet, col, row, expr):
     """Assign a formula role using its location, expression and known template exceptions."""
     if '#REF!' in expr:
         return 'broken'
@@ -56,7 +56,7 @@ def main():
             sheet,addr=key.split('!')
             col,r=CELL.fullmatch(addr).groups()
             r=int(r)
-            families[sheet,col,role(sheet,col,r,expr),normalize(expr,r)].append(r)
+            families[sheet,col,classify_role(sheet,col,r,expr),normalize_formula(expr,r)].append(r)
     counts=Counter()
     with (DATA/'families.tsv').open('w',newline='',encoding='utf8') as dest:
         writer=csv.writer(dest,delimiter='\t',lineterminator='\n')

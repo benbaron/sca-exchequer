@@ -6,25 +6,25 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Checks the worksheet responsibility index. */
-class ArchitectureTest
+class CellResponsibilitySpanTest
 {
     /**
      * Checks sheet coverage and counts inventory cells using ordered, nonoverlapping row spans.
      *
      * @throws IOException if the architecture catalog cannot be read
      */
-    @Test void coverage() throws IOException
+    @Test void verifySpanCoverage() throws IOException
     {
         var sheets = new HashSet<String>();
         var ends = new HashMap<String, Integer>();
         int cells = 0, formulas = 0, broken = 0;
-        try (var reader = Architecture.open())
+        try (var reader = CellResponsibilitySpan.openInventory())
         {
             reader.readLine();
             String line;
             while ((line = reader.readLine()) != null)
             {
-                var a = Architecture.parse(line);
+                var a = CellResponsibilitySpan.parseSpan(line);
                 sheets.add(a.sheet());
                 var col = a.sheet() + "!" + a.column();
                 assertTrue(a.first() > ends.getOrDefault(col, 0), col);
@@ -50,15 +50,18 @@ class ArchitectureTest
      *
      * @throws IOException if the architecture catalog cannot be read
      */
-    @Test void mixedResponsibilities() throws IOException
+    @Test void verifyMixedResponsibilities() throws IOException
     {
-        assertEquals("settlement", Architecture.lookup("ledger!e103").owner());
-        assertTrue(Architecture.lookup("Ledger!FP103").roles().contains("controller-candidate"));
-        assertTrue(Architecture.lookup("Ledger!U9").roles().contains("rule"));
-        assertTrue(Architecture.lookup("Summary!H7").roles().contains("parameter"));
-        assertTrue(Architecture.lookup("Summary!T10").roles().contains("policy"));
-        assertEquals("period", Architecture.lookup("Summary!S10").owner());
-        assertTrue(Architecture.lookup("BalanceStmt!J37").roles().contains("validation"));
-        assertThrows(IllegalArgumentException.class, () -> Architecture.lookup("Ledger!XFD90000"));
+        var role = CellResponsibilitySpan.findSpan(WorkbookNames.resolveCell("ClosingCash"));
+        assertTrue(role.formatRole().startsWith("Architecture["));
+        assertEquals("settlement", CellResponsibilitySpan.findSpan("ledger!e103").owner());
+        assertTrue(CellResponsibilitySpan.findSpan("Ledger!FP103").roles().contains("controller-candidate"));
+        assertTrue(CellResponsibilitySpan.findSpan("Ledger!U9").roles().contains("rule"));
+        assertTrue(CellResponsibilitySpan.findSpan("Summary!H7").roles().contains("parameter"));
+        assertTrue(CellResponsibilitySpan.findSpan("Summary!T10").roles().contains("policy"));
+        assertEquals("period", CellResponsibilitySpan.findSpan("Summary!S10").owner());
+        assertTrue(CellResponsibilitySpan.findSpan("BalanceStmt!J37").roles().contains("validation"));
+        assertThrows(IllegalArgumentException.class,
+                     () -> CellResponsibilitySpan.findSpan("Ledger!XFD90000"));
     }
 }

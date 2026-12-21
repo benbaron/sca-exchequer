@@ -28,7 +28,7 @@
       <plugin>
         <artifactId>maven-jar-plugin</artifactId><version>3.4.1</version>
         <configuration><archive><manifest>
-          <mainClass>org.sca.exchequer.Main</mainClass>
+          <mainClass>org.sca.exchequer.ExchequerCli</mainClass>
         </manifest></archive></configuration>
       </plugin>
     </plugins>

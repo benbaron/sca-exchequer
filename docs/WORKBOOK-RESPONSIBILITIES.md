@@ -9,7 +9,7 @@ Classify a field by who can change its meaning and how long it must survive. A l
 * The model contains typed business facts, relationships and accounting rules. Jakarta/H2 persists business facts and history. Use stable identifiers across accounting periods and template revisions.
 * Controllers handle actions such as recording a payment, matching a statement line or requesting a report. They parse input, check permission and call application services. Services enforce invariants and commit changes atomically. A failed validation leaves accounting state unchanged.
 * Report queries produce read-only results for a company, cutoff and consistent snapshot. Views format them as JavaFX, XLSX or PDF. Preview and export never post transactions. Any archival operation records report history separately.
-* Workbook adapters translate dates, cell coordinates, lookup labels and display conventions. Keep cell references for traceability and regression tests. The current Schedules, Statements and Rules classes are a reference for comparison during migration.
+* Workbook adapters translate dates, cell coordinates, lookup labels and display conventions. Keep cell references for traceability and regression tests. The current AccountingSchedules, FinancialStatements and StatementCalculations classes are a reference for comparison during migration.
 
 ## Controller behavior inside formulas
 

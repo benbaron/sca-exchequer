@@ -17,28 +17,28 @@ class EventSchedulesTest
      * Loads the public example with two payment channels and a refund-only event.
      * @throws IOException if the example cannot be read
      */
-    @BeforeEach void load() throws IOException
+    @BeforeEach void loadFixture() throws IOException
     {
         try (var reader = Files.newBufferedReader(Path.of("examples/events.txt")))
         {
             inputs.load(reader);
         }
-        Main.normalize(inputs);
+        ExchequerCli.normalizeInputs(inputs);
     }
 
     /**
      * Replays the current ledger through the support schedule.
      * @return numeric controls and printable detail
      */
-    private Registers.Result report()
+    private AccountingRegisters.RegisterOutput buildReport()
     {
-        return new Schedules(inputs::getProperty).eventSchedules();
+        return new AccountingSchedules(inputs::getProperty).buildEventSchedules();
     }
 
     /** Retains refund-only activity and traces the signed components to their inputs. */
-    @Test void channels()
+    @Test void verifyChannels()
     {
-        var result = report();
+        var result = buildReport();
         var amounts = result.amounts();
         assertEquals(80, amounts.get("EventProceeds_1").intValueExact());
         assertEquals(97, amounts.get("EventProceeds_2").intValueExact());
@@ -53,39 +53,39 @@ class EventSchedulesTest
     }
 
     /** Preserves distinct reversal rules for events and fundraising. */
-    @Test void reversals()
+    @Test void verifyReversals()
     {
         inputs.setProperty("LedgerReversalDate_4", "2026-09-15");
         inputs.setProperty("LedgerReversalDate_2", "2026-03-15");
-        var amounts = report().amounts();
+        var amounts = buildReport().amounts();
         assertEquals(0, amounts.get("FundraiserAmountTotal").signum());
         assertEquals(157, amounts.get("EventFinalProceedsTotal").intValueExact());
     }
 
     /** An empty event section has zero controls and no synthetic final detail. */
-    @Test void empty()
+    @Test void verifyEmptySchedule()
     {
         inputs.remove("BudgetEventName_2");
         inputs.remove("BudgetEventName_5");
-        var amounts = report().amounts();
+        var amounts = buildReport().amounts();
         assertFalse(amounts.containsKey("EventFinalProceeds_1"));
         assertEquals(0, amounts.get("EventFinalProceedsTotal").signum());
     }
 
     /** An unconfigured card channel cannot silently become a direct receipt. */
-    @Test void unknownMerchant()
+    @Test void verifyUnknownMerchant()
     {
         inputs.setProperty("LedgerCardMerchant_2", "Missing");
-        var result = report();
+        var result = buildReport();
         assertTrue(result.warnings().contains("Unknown LedgerCardMerchant_2"));
         assertEquals(60, result.amounts().get("EventProceedsTotal").intValueExact());
     }
 
     /** Equal gross and fees still warrant a detail row even when net is zero. */
-    @Test void offset()
+    @Test void verifyOffset()
     {
         inputs.setProperty("Split2Amount_2", "100");
-        var values = report().amounts();
+        var values = buildReport().amounts();
         assertEquals(0, values.get("EventProceeds_2").signum());
         assertEquals(60, values.get("EventFinalProceeds_3").intValueExact());
     }

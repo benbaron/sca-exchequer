@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Checks the exported formula catalog against the reference template. */
-class CatalogTest
+class FormulaCatalogTest
 {
     /**
      * Checks the formula export format and the reference template's known broken-reference
@@ -13,11 +13,11 @@ class CatalogTest
      *
      * @throws IOException if the formula catalog cannot be read
      */
-    @Test void inventory() throws IOException
+    @Test void verifyFormulaInventory() throws IOException
     {
         int formulas = 0, broken = 0;
         try (var reader = new BufferedReader(
-                     new InputStreamReader(Main.class.getResourceAsStream("/formulas.tsv"))))
+                     new InputStreamReader(ExchequerCli.class.getResourceAsStream("/formulas.tsv"))))
         {
             String row;
             while ((row = reader.readLine()) != null)

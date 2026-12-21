@@ -12,54 +12,54 @@ import static org.sca.exchequer.WorkbookNames.*;
 class WorkbookNamesTest
 {
     /** Checks both directions for every field, including the members of each range. */
-    @Test void roundTrip()
+    @Test void verifyNameRoundTrip()
     {
-        for (var binding : bindings().entrySet())
+        for (var binding : getBindings().entrySet())
         {
-            assertEquals(binding.getKey(), name(binding.getValue()));
-            assertEquals(binding.getValue(), cell(binding.getKey().toLowerCase(Locale.ROOT)));
+            assertEquals(binding.getKey(), resolveName(binding.getValue()));
+            assertEquals(binding.getValue(), resolveCell(binding.getKey().toLowerCase(Locale.ROOT)));
         }
-        for (String group : ranges())
+        for (String group : getRanges())
         {
-            assertFalse(bindings().containsKey(group));
-            var members = range(group);
-            assertEquals(fields(group), members.stream().map(WorkbookNames::name).toList());
+            assertFalse(getBindings().containsKey(group));
+            var members = resolveRange(group);
+            assertEquals(getFields(group), members.stream().map(WorkbookNames::resolveName).toList());
             assertFalse(members.isEmpty());
             assertEquals(members.size(), new HashSet<>(members).size(), group);
             for (String member : members)
-                assertEquals(member, cell(name(member)));
+                assertEquals(member, resolveCell(resolveName(member)));
         }
     }
 
     /** Checks one-based names at both ends of the ledger and the asset subtotal boundary. */
-    @Test void boundaries()
+    @Test void verifyBoundaries()
     {
-        assertEquals("ClosingCash", fields("ClosingAssets").getFirst());
-        assertEquals("ClosingOtherAssets", fields("ClosingAssets").getLast());
-        assertEquals("Ledger!D9", cell("LedgerIssueDate_1"));
-        assertEquals("Ledger!D608", cell("LedgerIssueDate_600"));
-        assertThrows(IllegalArgumentException.class, () -> cell("LedgerIssueDate_601"));
-        assertEquals("BalanceStmt!I15", range("ClosingAssets").getFirst());
-        assertEquals("BalanceStmt!I23", range("ClosingAssets").getLast());
-        assertEquals("BalanceStmt!J37", cell("ReconciliationDifference"));
-        assertThrows(UnsupportedOperationException.class, () -> range("ClosingAssets").clear());
+        assertEquals("ClosingCash", getFields("ClosingAssets").getFirst());
+        assertEquals("ClosingOtherAssets", getFields("ClosingAssets").getLast());
+        assertEquals("Ledger!D9", resolveCell("LedgerIssueDate_1"));
+        assertEquals("Ledger!D608", resolveCell("LedgerIssueDate_600"));
+        assertThrows(IllegalArgumentException.class, () -> resolveCell("LedgerIssueDate_601"));
+        assertEquals("BalanceStmt!I15", resolveRange("ClosingAssets").getFirst());
+        assertEquals("BalanceStmt!I23", resolveRange("ClosingAssets").getLast());
+        assertEquals("BalanceStmt!J37", resolveCell("ReconciliationDifference"));
+        assertThrows(UnsupportedOperationException.class, () -> resolveRange("ClosingAssets").clear());
     }
 
     /** A conflicting alias must never silently replace an amount in a mixed file. */
-    @Test void duplicateAliases()
+    @Test void verifyDuplicateAliases()
     {
         var inputs = new Properties();
         inputs.setProperty("ReportingYear", "2026");
         inputs.setProperty("Summary!H6", "2025");
-        assertThrows(IllegalArgumentException.class, () -> Main.normalize(inputs));
-        assertThrows(IllegalArgumentException.class, () -> cell("ReportingYaer"));
+        assertThrows(IllegalArgumentException.class, () -> ExchequerCli.normalizeInputs(inputs));
+        assertThrows(IllegalArgumentException.class, () -> resolveCell("ReportingYaer"));
     }
 
     /**
      * Checks the named example against its original input and verifies every output has a name.
      * @throws IOException if either example cannot be read
      */
-    @Test void namedCashReport() throws IOException
+    @Test void verifyNamedCashReport() throws IOException
     {
         var named = new Properties();
         var legacy = new Properties();
@@ -69,13 +69,13 @@ class WorkbookNamesTest
             named.load(input);
             legacy.load(original);
         }
-        assertTrue(Main.normalize(named));
-        assertFalse(Main.normalize(legacy));
+        assertTrue(ExchequerCli.normalizeInputs(named));
+        assertFalse(ExchequerCli.normalizeInputs(legacy));
         assertEquals(legacy, named);
         assertEquals("2026", named.getProperty("ReportingYear"));
-        var report = BankReport.read(named::getProperty);
+        var report = BankReport.buildReport(named::getProperty);
         for (String field : report.cells().keySet())
-            assertEquals(field, name(cell(field)));
+            assertEquals(field, resolveName(resolveCell(field)));
         assertEquals(63, report.cells().get("ClosingCash").intValueExact());
     }
 }

@@ -17,28 +17,28 @@ class CategorySchedulesTest
      * Loads synthetic opening balances and four-way ledger splits.
      * @throws IOException if the example cannot be read
      */
-    @BeforeEach void load() throws IOException
+    @BeforeEach void loadFixture() throws IOException
     {
         try (var reader = Files.newBufferedReader(Path.of("examples/categories.txt")))
         {
             input.load(reader);
         }
-        Main.normalize(input);
+        ExchequerCli.normalizeInputs(input);
     }
 
     /**
      * Replays the modified inputs without reusing previous totals.
      * @return support rows, totals and review warnings
      */
-    private Registers.Result report()
+    private AccountingRegisters.RegisterOutput buildReport()
     {
-        return new Schedules(input::getProperty).categorySchedules();
+        return new AccountingSchedules(input::getProperty).buildCategorySchedules();
     }
 
     /** Traces repeated splits and keeps opening reversals ahead of ledger rows. */
-    @Test void detailAndSigns()
+    @Test void verifyDetailAndSigns()
     {
-        var result = report();
+        var result = buildReport();
         var values = result.amounts();
         assertTrue(result.warnings().isEmpty());
         assertTrue(result.lines().get(1).contains("Split1Amount_1, Split4Amount_1"));
@@ -56,41 +56,41 @@ class CategorySchedulesTest
     }
 
     /** Clearing alone never contributes a reversal. A later reversal waits for its quarter. */
-    @Test void clearingAndCutoff()
+    @Test void verifyClearingAndCutoff()
     {
         input.remove("CarryReversalDate_2");
         input.setProperty("CarryReversalDate_1", "2026-10-01");
-        var values = report().amounts();
+        var values = buildReport().amounts();
         assertEquals(6, values.get("SupportBadDebtTotal").intValueExact());
         assertEquals(-8, values.get("SupportOtherIncomeTotal").intValueExact());
     }
 
     /** A qualifying first receipt must not disappear when the template advances its selector. */
-    @Test void firstReceipt()
+    @Test void verifyFirstReceipt()
     {
         input.setProperty("CarryAmount_1", "9");
-        var result = report();
+        var result = buildReport();
         assertEquals(27, result.amounts().get("SupportBadDebtTotal").intValueExact());
         assertTrue(result.warnings().get(0).contains("CarryAmount_1"));
     }
 
     /** Checks the excluded account and remittances within the same entity. */
-    @Test void exclusions()
+    @Test void verifyExclusions()
     {
         input.setProperty("CarryAccount_2", "Excluded");
         input.setProperty("MerchantSameEntity", "1");
-        var values = report().amounts();
+        var values = buildReport().amounts();
         assertEquals(6, values.get("SupportBadDebtTotal").intValueExact());
         assertEquals(40, values.get("SupportDonationsPaidTotal").intValueExact());
     }
 
     /** Active recognition controls these forms independently of issue quarter. */
-    @Test void recognition()
+    @Test void verifyRecognition()
     {
         input.setProperty("LedgerIssueDate_1", "2026-12-01");
         input.setProperty("LedgerRecognitionTiming_2", "Future");
         input.setProperty("LedgerReversalDate_3", "2026-09-30");
-        var values = report().amounts();
+        var values = buildReport().amounts();
         assertEquals(30, values.get("SupportDonationsReceivedTotal").intValueExact());
         assertEquals(0, values.get("SupportAdvertisingTotal").signum());
         assertEquals(0, values.get("SupportDonationsPaidTotal").signum());
