@@ -17,6 +17,16 @@ final class Schedules
     final int year, quarter;
 
     /**
+     * Applies the support forms' recognition rules to signed ledger splits.
+     * @return income and expense details with their workbook totals
+     */
+    Registers.Result categorySchedules()
+    {
+        ledger();
+        return CategorySchedules.render(this, out);
+    }
+
+    /**
      * Reuses signed splits and recognition flags without requiring bank balances.
      * @return compact fundraising and event rows with their control totals
      * @see BudgetReport#events

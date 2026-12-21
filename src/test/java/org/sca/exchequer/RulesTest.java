@@ -105,6 +105,8 @@ public class RulesTest
                     check(value.compareTo(read.apply(field)) == 0, field);
             });
             var registers = new Registers(new Schedules(source));
+            new Schedules(source).categorySchedules().amounts().forEach((field, amount) ->
+                    check(amount.compareTo(read.apply(field)) == 0, field));
             new Schedules(source).eventSchedules().amounts().forEach((field, amount) ->
                     check(amount.compareTo(read.apply(field)) == 0, field));
             AssetReport.property(source).amounts().forEach((field, amount) ->

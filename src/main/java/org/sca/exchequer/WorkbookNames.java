@@ -232,6 +232,15 @@ public final class WorkbookNames
         liabilitySources();
         openItems();
         propertySchedules();
+        for (String pair : List.of("GC DonationsReceived", "GQ OtherIncome", "GY Advertising",
+                "HN BadDebt", "HW Honoraria", "IE Insurance", "IN OtherExpenses", "IZ DonationsPaid"))
+        {
+            String[] parts = pair.split(" ");
+            String column = "WorkbookTables!" + parts[0];
+            String prefix = "Support" + parts[1];
+            series(prefix, column, 13, 632);
+            bind(prefix + "Total", column + 9);
+        }
     }
 
     /** Binds the eight entry sections and their calculated subtotals. */
