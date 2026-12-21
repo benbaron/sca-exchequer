@@ -17,6 +17,16 @@ final class Schedules
     final int year, quarter;
 
     /**
+     * Selects branch and corporate transfers using the signed ledger and reversal flags.
+     * @return four transfer forms with separate event receipts
+     */
+    Registers.Result transferSchedules()
+    {
+        ledger();
+        return TransferSchedules.render(this, out);
+    }
+
+    /**
      * Applies the support forms' recognition rules to signed ledger splits.
      * @return income and expense details with their workbook totals
      */

@@ -76,7 +76,7 @@ The consolidated position increases by 0.008 and its final difference rounds
 to 0.01. Keep both results visible. A matching net result alone can hide a
 category error or a timing error.
 
-### Remaining WorkbookTables calculations
+### WorkbookTables calculations
 
 The [six open-item schedules](OPEN-ITEMS.md) now reconcile remaining amounts to closing balances. Detail includes the source year. Full dates and subtype totals remain open.
 [Property schedules](../README.md#property-support-schedules) trace stock and equipment back to lots, including partial retirements and year-end depreciation.
@@ -89,9 +89,7 @@ Compute the financial values first and render the status afterward. For
 interim quarters preserve suppressed year-end fields as absent. A suppressed
 depreciation amount and a calculated zero have different meanings.
 
-| Destination | Sources to trace backward | Test before releasing |
-|---|---|---|
-| Kingdom and external transfers | Separate incoming and outgoing payments, counterparties, instrument dates, merchant remittances and prior-year expense timing. These are distinct from internal fund allocations. | Use the same amount for an interfund allocation and a payment to another branch. Only the latter belongs in the branch transfer schedule. |
+[Kingdom and external transfers](../README.md#kingdom-and-external-transfers) separate ordinary receipts, event income and payments. Confirm the merchant fallback against a corrected template before relying on the external receipt split. State headings and full packet rendering remain open.
 
 ### Decisions that affect compatibility
 
@@ -115,7 +113,7 @@ depreciation amount and a calculated zero have different meanings.
    one period. Require both independent differences and detailed source links.
 2. Check the open-item schedules against imported settlement links. Verify the
    prior-year recognition inputs needed for donations and advertising.
-3. Add the remaining support groups above, then expose the audited summary
+3. Review the support form exceptions, then expose the audited summary
    calculation as a production view. Test Q3 and Q4 separately.
 4. Resolve notes and officer access, approvals and export policy. Verify the
    complete rendered packet against an authorized clean template.

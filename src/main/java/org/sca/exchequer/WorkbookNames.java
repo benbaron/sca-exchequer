@@ -8,6 +8,22 @@ import java.util.*;
  */
 public final class WorkbookNames
 {
+    /** External receipts share one row index across the ordinary and event columns. */
+    private static void transferSchedules()
+    {
+        bind("CorporateRecipient", "WorkbookTables!Q5");
+        series("CorporateAlias", "Summary!AD", 17, 21);
+        for (String pair : List.of("JN KingdomIn", "JY KingdomOut", "KK ExternalIn",
+                "KL ExternalEventIn", "LC ExternalOut"))
+        {
+            String[] parts = pair.split(" ");
+            String column = "WorkbookTables!" + parts[0];
+            String prefix = "Transfer" + parts[1];
+            series(prefix, column, 13, 612);
+            bind(prefix + "Total", column + 9);
+        }
+    }
+
     /** Maps compact lot rows separately from the source inventory identifiers. */
     private static void propertySchedules()
     {
@@ -232,6 +248,7 @@ public final class WorkbookNames
         liabilitySources();
         openItems();
         propertySchedules();
+        transferSchedules();
         for (String pair : List.of("GC DonationsReceived", "GQ OtherIncome", "GY Advertising",
                 "HN BadDebt", "HW Honoraria", "IE Insurance", "IN OtherExpenses", "IZ DonationsPaid"))
         {
