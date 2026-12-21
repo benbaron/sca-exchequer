@@ -168,7 +168,8 @@ public final class Main
         }
         boolean register = Set.of("categories", "events", "property", "open-items", "transactions", "payments", "outstanding", "supplies", "inventory").contains(command);
         boolean schedule = register || Set.of("submission", "officers", "validate", "report", "assets", "net-worth", "schedules", "reconcile").contains(command);
-        if ((schedule || command.equals("calculate") || command.equals("statements")) && args.length == 2)
+        boolean consolidated = command.equals("consolidated");
+        if ((schedule || consolidated || command.equals("calculate") || command.equals("statements")) && args.length == 2)
         {
             var values = new Properties();
             try (var reader = Files.newBufferedReader(Path.of(args[1])))
@@ -190,7 +191,7 @@ public final class Main
                 officers.roster().forEach(System.out::println);
                 return;
             }
-            if (register)
+            if (register || consolidated)
             {
                 var registers = new Registers(new Schedules(values::getProperty));
                 var result = switch (command)
@@ -201,6 +202,7 @@ public final class Main
                     case "open-items" -> AssetReport.openItems(values::getProperty);
                     case "supplies" -> registers.supplies();
                     case "inventory" -> AssetReport.inventoryRegister(values::getProperty);
+                    case "consolidated" -> ConsolidatedReport.render(values::getProperty);
                     case "transactions" -> registers.transactions();
                     default -> registers.payments(command.equals("outstanding"));
                 };
@@ -250,7 +252,7 @@ public final class Main
             throw new IllegalArgumentException(
                     "Use names, ranges, range NAME, categories FILE, events FILE, property FILE, open-items FILE, submission FILE, officers FILE, validate FILE, supplies FILE, inventory FILE, transactions FILE, payments FILE, outstanding FILE, report FILE, assets FILE, net-worth FILE, bank FILE, family Sheet!A1, clearing ISSUED CLEARED "
                     + "CUTOFF, summary, role Sheet!A1, lookup Sheet!A1, errors, reconcile FILE, schedules "
-                    + "FILE, statements FILE or calculate FILE");
+                    + "FILE, consolidated FILE, statements FILE or calculate FILE");
         }
         var counts = new LinkedHashMap<String, Integer>();
         int total = 0, errors = 0;
