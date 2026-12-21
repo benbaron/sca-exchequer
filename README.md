@@ -252,6 +252,32 @@ The workbook's first bad-debt selector can advance past a qualifying
 warns about that first-row discrepancy. It reads the opening items directly
 to avoid following inconsistent workbook lookup references.
 
+## Kingdom and external transfers
+
+Run `java -jar target/sca-exchequer-0.7.0.jar transfers examples/transfers.txt`.
+The four forms show incoming and outgoing transfers within the Kingdom and
+with outside organizations. Sources identifies the ledger splits making up
+the amount. Receipts use the check or transfer date from `LedgerParty`.
+Payments use the issue date. Recognition shows the original timing label,
+so a prior-year expense paid now remains identifiable on the payment form.
+These forms do not post a second expense.
+
+* The first split selects an active transfer. Its amount includes all signed
+  splits, with the sign reversed for payments. The example's receipt of 100
+  less 10 reports 90. The two internal fund movements of 45 are excluded,
+  leaving one Kingdom payment of 45. The forms use the ledger reversal flag
+  without an additional issue-quarter filter.
+* External receipts occupy one of two columns. The template merchant lookup
+  returns `#NAME?`. Java assigns a receipt with a nonblank
+  `LedgerCardMerchant` to AsEventIncome and emits a review warning.
+  A blank merchant goes to Amount. The example shows 60 and 25 separately.
+* For a same-entity merchant remittance, the outgoing amount uses only the
+  remittance splits. This selector can include reversed entries, which Java
+  flags for review. Other-entity remittances follow the donations schedule.
+* Corporate recipients use exact configured aliases to avoid partial name
+  matches. Set `CorporateRecipient` for the printed name. The transfer
+  command reports branch names without reconstructing the state headings.
+
 ## Transaction and payment registers
 
 Run any of the [register commands](docs/REGISTERS.md) with a sparse ledger file.
