@@ -204,6 +204,28 @@ Run `java -jar target/sca-exchequer-0.7.0.jar report examples/budget.txt`.
 The [budget trace](docs/BUDGET.md) explains event results, variances and the
 adjustments that reconcile budget activity to the change in net worth.
 
+## Fundraising and event support schedules
+
+Run `java -jar target/sca-exchequer-0.7.0.jar events examples/events.txt`.
+Follow Source to the named budget field and Splits to the ledger amounts.
+The tab-separated output includes separate totals for each schedule.
+
+* Fundraising combines internal and external receipts for each active,
+  currently recognized ledger entry. A mixed entry carries the internal
+  label when the internal component is nonzero, following the workbook.
+* Event rows follow budget order, then direct payments (blank channel),
+  then configured merchants. Fees and refunds are signed expenses. The
+  example yields 80 direct plus 97 by card less a 20 refund, or 157.
+  FinalEventNet repeats that cumulative amount only on the last detail
+  row. Sum detail Net once, excluding the Total row.
+* Only event receipts require current recognition. Event fees and refunds
+  follow the event and channel even for previous recognition. The workbook
+  applies no issue-quarter filter to these two schedules and no reversal
+  filter to event rows. Budget actuals use different timing rules.
+* Java retains the event and channel names on refund-only rows for tracing.
+  Unknown merchants generate warnings and stay outside configured channel
+  totals. Check the merchant configuration before using those totals.
+
 ## Transaction and payment registers
 
 Run any of the [register commands](docs/REGISTERS.md) with a sparse ledger file.

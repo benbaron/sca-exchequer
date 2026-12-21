@@ -180,17 +180,19 @@ final class BudgetReport
      * @param source ledger labels and event names
      * @param out signed splits and destination for event totals
      * @param warnings unresolved payment channels
+     * @return contributing split names by event and channel net
      */
-    private static void events(Schedules source, Map<String, BigDecimal> out, List<String> warnings)
+    static Map<String, StringJoiner> events(Schedules source, Map<String, BigDecimal> out, List<String> warnings)
     {
+        var sources = new LinkedHashMap<String, StringJoiner>();
         var events = new TreeMap<String, Integer>(String.CASE_INSENSITIVE_ORDER);
         var merchants = new TreeMap<String, Integer>(String.CASE_INSENSITIVE_ORDER);
         merchants.put("", 0);
         for (int i = 0; i < fields("BudgetEventName").size(); i++)
         {
             String name = source.text(fields("BudgetEventName").get(i));
-            if (!name.isBlank())
-                events.put(name, i + 1);
+            if (!name.isBlank() && events.putIfAbsent(name, i + 1) != null)
+                throw new IllegalArgumentException("Duplicate budget event at " + fields("BudgetEventName").get(i));
         }
         for (int i = 0; i < fields("EventMerchant").size(); i++)
         {
@@ -226,6 +228,8 @@ final class BudgetReport
                     metric = "Refunds";
                 else
                     continue;
+                sources.computeIfAbsent("Event" + channel + "Net_" + event, ignored -> new StringJoiner(", "))
+                        .add(fields(split + "Amount").get(i));
                 for (String prefix : List.of("Event", "Event" + channel))
                 {
                     out.merge(prefix + metric + "_" + event, amount, BigDecimal::add);
@@ -233,6 +237,6 @@ final class BudgetReport
                 }
             }
         }
+        return sources;
     }
-
 }

@@ -239,6 +239,14 @@ public final class WorkbookNames
     {
         series("LedgerBudgetItem", "Ledger!L", FIRST_LEDGER_ROW, 608);
         series("EventMerchant", "Summary!AR", 3, 5);
+        for (String pair : List.of("FC FundraiserAmount", "FK EventGross", "FL EventFeesSigned",
+                "FM EventRefundsSigned", "FN EventProceeds", "FP EventFinalProceeds"))
+        {
+            String[] parts = pair.split(" ");
+            String column = "WorkbookTables!" + parts[0];
+            series(parts[1], column, 13, parts[0].equals("FC") ? 612 : 72);
+            bind(parts[1] + "Total", column + 9);
+        }
         int[] starts = {9, 23, 41, 52, 67, 87, 94, 101};
         int[] totals = {19, 38, 44, 64, 84, 91, 98, 104, 46, 48, 106, 108};
         var sections = List.of("Restricted", "Event", "General", "Officer", "Administration",
