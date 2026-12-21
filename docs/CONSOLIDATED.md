@@ -23,12 +23,12 @@ identifies the records a Jakarta adapter would need to retrieve.
 | ConsolidatedDifference | Subtract consolidated net income from closing less opening net worth, then round once | Both statement positions and all income and expense detail |
 | ReconciliationDifference | Compare the statement change column with rounded net income | Per-line changes and statement income lines |
 | Opening and closing cash | BankReport compares book balances to statements adjusted for outstanding movements | Opening book and bank balances, monthly statements, signed transactions, clearing and reversal dates |
-| Receivables, prepayments, other assets, deferred revenue, payables and other liabilities | AssetReport rolls balances forward. OpenItems separately checks remaining detail | Opening items, recognition and bank timing, budget labels and settlement links |
+| Receivables, prepayments, other assets, deferred revenue, payables and other liabilities | AssetReport rolls balances forward. OpenItemSchedules separately checks remaining detail | Opening items, recognition and bank timing, budget labels and settlement links |
 | Inventory, regalia and equipment | AssetReport values retained units and applies depreciation at the selected cutoff | Acquisition lots, sales, releases, appraisals and useful lives |
-| ConsolidatedGrossIncome | Statements supplies revenue lines. ConsolidatedReport uses gross inventory sales and advertising with their costs deducted once | Recognized splits, event receipts and deductions, inventory cost and advertising expense |
+| ConsolidatedGrossIncome | FinancialStatements supplies revenue lines. ConsolidatedReport uses gross inventory sales and advertising with their costs deducted once | Recognized splits, event receipts and deductions, inventory cost and advertising expense |
 | ConsolidatedOperatingExpenses | Sum administration, activity and fundraising detail once | Expense categories, functions, retained property and disposals |
 | ConsolidatedTotalExpenses | Add other expenses, donations, transfers out and other remittances to operating expenses | Classified payments and merchant relationship |
-| Fund and budget findings | Schedules and BudgetReport independently compare allocations and plans | Fund openings and closings, internal movements, budget names and plans |
+| Fund and budget findings | AccountingSchedules and BudgetReport independently compare allocations and plans | Fund openings and closings, internal movements, budget names and plans |
 | WorkbookReportStatus | Q1 through Q3 produce Incomplete. Q4 produces FINAL | Selected reporting quarter |
 
 The statement and consolidated paths share source records. They independently

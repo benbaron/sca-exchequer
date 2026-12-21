@@ -25,7 +25,7 @@ record FormulaFamily(String sheet, String column, String role, String sample, in
      *
      * @return lazy family stream that the caller must close
      */
-    static Stream<FormulaFamily> all()
+    static Stream<FormulaFamily> streamFamilies()
     {
         var reader = new BufferedReader(new InputStreamReader(
                 FormulaFamily.class.getResourceAsStream("/families.tsv"), StandardCharsets.UTF_8));
@@ -56,7 +56,7 @@ record FormulaFamily(String sheet, String column, String role, String sample, in
      * @param row one-based worksheet row
      * @return true if any recorded span includes the row
      */
-    boolean contains(int row)
+    boolean containsRow(int row)
     {
         for (String span : rows.split(","))
         {
@@ -71,23 +71,23 @@ record FormulaFamily(String sheet, String column, String role, String sample, in
      * Looks up a resolved workbook address by sheet, column and row membership. Rejects invalid
      * addresses and cells without a cataloged formula.
      *
-     * @param address address resolved by {@code WorkbookNames.cell("ReconciliationDifference")}
+     * @param address address resolved by {@code WorkbookNames.resolveCell("ReconciliationDifference")}
      * @return family containing the requested formula
      * @throws IllegalArgumentException if the address is invalid or has no formula
-     * @see #contains
+     * @see #containsRow
      */
-    static FormulaFamily lookup(String address)
+    static FormulaFamily findFamily(String address)
     {
         var m = ADDRESS.matcher(address);
         if (!m.matches())
             throw new IllegalArgumentException("Expected Sheet!A1");
         int row = Integer.parseInt(m.group(3));
-        try (var data = all())
+        try (var data = streamFamilies())
         {
             return data
                     .filter(f
                             -> f.sheet.equalsIgnoreCase(m.group(1)) &&
-                                       f.column.equalsIgnoreCase(m.group(2)) && f.contains(row))
+                                       f.column.equalsIgnoreCase(m.group(2)) && f.containsRow(row))
                     .findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("No formula at " + address));
         }

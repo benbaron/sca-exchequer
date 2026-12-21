@@ -7,7 +7,7 @@ import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Exercises register selection and signed category totals. */
-class OutstandingTest
+class OutstandingItemsTest
 {
     final Properties p = new Properties();
 
@@ -16,12 +16,12 @@ class OutstandingTest
      *
      * @throws Exception if the example input cannot be loaded
      */
-    @BeforeEach void setup() throws Exception
+    @BeforeEach void loadFixture() throws Exception
     {
         try (var input = Files.newBufferedReader(Path.of("examples/reconcile.txt")))
         {
             p.load(input);
-            Main.normalize(p);
+            ExchequerCli.normalizeInputs(p);
         }
     }
     /**
@@ -31,11 +31,11 @@ class OutstandingTest
      */
     Map<String, BigDecimal> runReport()
     {
-        return Schedules.reconcile(p::getProperty);
+        return AccountingSchedules.reconcileStatements(p::getProperty);
     }
 
     /** Checks cutoff selection and the diagnostic for a malformed statement date. */
-    @Test void cutoffAndInvalidDate()
+    @Test void verifyCutoffAndInvalidDate()
     {
         var result = runReport();
         assertEquals(new BigDecimal("-15"), result.get("RegisterClosingOutstandingPayments"));
@@ -51,7 +51,7 @@ class OutstandingTest
     }
 
     /** Checks how opening reversals and new receipts affect signed outstanding totals. */
-    @Test void openingReversalsAndCurrentDeposits()
+    @Test void verifyOpeningReversalsAndCurrentDeposits()
     {
         p.setProperty("CarryAmount_1", "-8");
         p.setProperty("CarryClearingDate_1", "2026-01-02");
@@ -72,7 +72,7 @@ class OutstandingTest
     }
 
     /** Checks which movements qualify for the outstanding register. */
-    @Test void eligibility()
+    @Test void verifyEligibility()
     {
         p.setProperty("LedgerBankTiming_2", "Future");
         assertEquals(0, runReport().get("RegisterAddedOutstandingPayments").signum());

@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Checks sparse lot selection and the distinction between blank and zero. */
-class PropertyTest
+class PropertySchedulesTest
 {
     private final Properties input = new Properties();
 
@@ -18,19 +18,19 @@ class PropertyTest
      * Loads both stock and equipment with gaps between source identifiers.
      * @throws IOException if the example cannot be read
      */
-    @BeforeEach void load() throws IOException
+    @BeforeEach void loadFixture() throws IOException
     {
         try (var reader = Files.newBufferedReader(Path.of("examples/property.txt")))
         {
             input.load(reader);
         }
-        Main.normalize(input);
+        ExchequerCli.normalizeInputs(input);
     }
 
     /** Checks the retired share of prior depreciation and the retained cost basis. */
-    @Test void partialRetirement()
+    @Test void verifyPartialRetirement()
     {
-        var report = AssetReport.property(input::getProperty);
+        var report = AssetReport.buildPropertySchedules(input::getProperty);
         var values = report.amounts();
         assertEquals(20, values.get("EquipmentRetiredDepreciation_1").intValueExact());
         assertEquals(300, values.get("EquipmentClosingCost_1").intValueExact());
@@ -43,10 +43,10 @@ class PropertyTest
     }
 
     /** Preserves interim cost and retirements while suppressing year-end amounts. */
-    @Test void interim()
+    @Test void verifyInterim()
     {
         input.setProperty("ReportingQuarter", "3");
-        var values = AssetReport.property(input::getProperty).amounts();
+        var values = AssetReport.buildPropertySchedules(input::getProperty).amounts();
         assertEquals(300, values.get("EquipmentClosingCost_1").intValueExact());
         assertEquals(20, values.get("EquipmentRetiredDepreciationTotal").intValueExact());
         assertFalse(values.containsKey("EquipmentCharge_2"));
@@ -56,10 +56,10 @@ class PropertyTest
     }
 
     /** A later retirement cannot reduce an earlier period's cost or unit count. */
-    @Test void beforeRetirement()
+    @Test void verifyBeforeRetirement()
     {
         input.setProperty("ReportingQuarter", "2");
-        var values = AssetReport.property(input::getProperty).amounts();
+        var values = AssetReport.buildPropertySchedules(input::getProperty).amounts();
         assertEquals(400, values.get("EquipmentClosingCost_1").intValueExact());
         assertEquals(4, values.get("EquipmentUnits_1").intValueExact());
         assertEquals(0, values.get("EquipmentRetiredDepreciationTotal").signum());

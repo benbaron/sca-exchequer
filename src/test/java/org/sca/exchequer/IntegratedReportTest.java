@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Reconciles independent cash, inventory and income calculations from a single source. */
-class ReportTest
+class IntegratedReportTest
 {
     private final Properties inputs = new Properties();
 
@@ -19,7 +19,7 @@ class ReportTest
      * Loads the first-quarter example without calculated statement amounts.
      * @throws IOException if the example cannot be read
      */
-    @BeforeEach void load() throws IOException
+    @BeforeEach void loadFixture() throws IOException
     {
         try (var reader = Files.newBufferedReader(Path.of("examples/report.txt")))
         {
@@ -32,9 +32,9 @@ class ReportTest
      * @param expected numeric values keyed by symbolic field
      * @return report computed from this test's inputs
      */
-    private AssetReport.Balance verify(Map<String, String> expected)
+    private AssetReport.ReportBalances verifyReport(Map<String, String> expected)
     {
-        var report = Schedules.report(inputs::getProperty);
+        var report = AccountingSchedules.buildReport(inputs::getProperty);
         expected.forEach((field, value) ->
         {
             var actual = report.amounts().get(field);
@@ -44,9 +44,9 @@ class ReportTest
     }
 
     /** The sold unit reduces inventory and sales income by the same cost. */
-    @Test void recognizedIncomeAndFunctions()
+    @Test void verifyRecognizedIncomeAndFunctions()
     {
-        var report = verify(Map.of("IncomeInventorySales", "3", "GrossIncome", "11",
+        var report = verifyReport(Map.of("IncomeInventorySales", "3", "GrossIncome", "11",
                 "ActivityExpenseTotal", "20", "AdministrationExpenseTotal", "5",
                 "FundraisingExpenseTotal", "15", "TotalExpenses", "40",
                 "NetIncome", "-29", "ChangeNetWorth", "-29", "ReconciliationDifference", "0"));
@@ -54,26 +54,26 @@ class ReportTest
     }
 
     /** Recognition in a later period defers receipts without removing the pending check. */
-    @Test void deferredReceipt()
+    @Test void verifyDeferredReceipt()
     {
         inputs.setProperty("FutureTiming", "Later");
         inputs.setProperty("LedgerRecognitionTiming_3", "Later");
-        verify(Map.of("ClosingPendingChecks", "8", "ClosingDeferredRevenue", "8",
+        verifyReport(Map.of("ClosingPendingChecks", "8", "ClosingDeferredRevenue", "8",
                 "NetIncome", "-37", "ChangeNetWorth", "-37", "ReconciliationDifference", "0"));
     }
 
     /** A statement error changes net worth while income stays fixed. */
-    @Test void independentDiscrepancy()
+    @Test void verifyIndependentDiscrepancy()
     {
         inputs.setProperty("Bank1MarchStatement", "65.01");
-        var report = verify(Map.of("NetIncome", "-29", "ChangeNetWorth", "-28.99",
+        var report = verifyReport(Map.of("NetIncome", "-29", "ChangeNetWorth", "-28.99",
                 "ReconciliationDifference", "0.01"));
         assertTrue(report.warnings().stream().anyMatch(w -> w.contains("ReconciliationDifference")));
         assertTrue(report.warnings().stream().anyMatch(w -> w.contains("Bank1MarchDifference")));
     }
 
     /** The final unit's remaining book value is expensed even though no units remain. */
-    @Test void fullDisposal()
+    @Test void verifyFullDisposal()
     {
         inputs.setProperty("ItemClass_2", "FiveYear");
         inputs.setProperty("ItemFunction_2", "Admin");
@@ -82,37 +82,40 @@ class ReportTest
         inputs.setProperty("ItemAcquired_2", "2025-01-01");
         inputs.setProperty("ItemReleased_2", "2026-03-31");
         inputs.setProperty("ItemReleasedUnits_2", "1");
-        verify(Map.of("AdministrationExpenseAssetDisposals", "80", "NetIncome", "-109",
+        verifyReport(Map.of("AdministrationExpenseAssetDisposals", "80", "NetIncome", "-109",
                 "ChangeNetWorth", "-109", "ReconciliationDifference", "0"));
         inputs.remove("ItemFunction_2");
-        assertTrue(assertThrows(IllegalArgumentException.class, () -> Schedules.report(inputs::getProperty))
-                .getMessage().contains("ItemFunction_2"));
+        assertTrue(assertThrows(IllegalArgumentException.class,
+                                () -> AccountingSchedules.buildReport(inputs::getProperty))
+                           .getMessage()
+                           .contains("ItemFunction_2"));
     }
 
     /** Annual depreciation is charged to the item's function only at year-end. */
-    @Test void annualDepreciation()
+    @Test void verifyAnnualDepreciation()
     {
         inputs.setProperty("ItemClass_2", "FiveYear");
         inputs.setProperty("ItemFunction_2", "Activity");
         inputs.setProperty("ItemOpeningCost_2", "100");
         inputs.setProperty("ItemOpeningUnits_2", "1");
         inputs.setProperty("ItemAcquired_2", "2025-01-01");
-        verify(Map.of("AssetTotalActivityDepreciation", "32",
+        verifyReport(Map.of("AssetTotalActivityDepreciation", "32",
                 "ActivityExpenseDepreciation", "0", "ReconciliationDifference", "0"));
         inputs.setProperty("ReportingQuarter", "4");
-        for (String month : WorkbookNames.months().subList(4, 13))
+        for (String month : WorkbookNames.getMonths().subList(4, 13))
             inputs.setProperty("Bank1" + month + "Statement", "50");
-        verify(Map.of("ActivityExpenseDepreciation", "32", "NetIncome", "-61",
+        verifyReport(Map.of("ActivityExpenseDepreciation", "32", "NetIncome", "-61",
                 "ChangeNetWorth", "-61", "ReconciliationDifference", "0"));
     }
 
     /** Partial bank inputs cannot silently turn into a zero cash balance. */
-    @Test void incompleteCash()
+    @Test void verifyIncompleteCash()
     {
         inputs.remove("RevenueLabelTransferIn");
         inputs.remove("ExpenseLabelTransferOut");
         inputs.remove("ExpenseLabelBadDebt");
-        assertThrows(IllegalArgumentException.class, () -> Schedules.report(inputs::getProperty));
+        assertThrows(IllegalArgumentException.class,
+                     () -> AccountingSchedules.buildReport(inputs::getProperty));
     }
 
     /**
@@ -131,10 +134,10 @@ class ReportTest
      * Checks that inventory and internal transfers do not inflate available funds.
      * @throws IOException if the example cannot be read
      */
-    @Test void fundBalances() throws IOException
+    @Test void verifyFundBalances() throws IOException
     {
         loadFunds();
-        var report = verify(Map.of("FundTransfersOut_1", "-10", "FundTransfersIn_16", "10",
+        var report = verifyReport(Map.of("FundTransfersOut_1", "-10", "FundTransfersIn_16", "10",
                 "FundTransferDifference", "0", "OpeningFundDifference", "0", "ClosingFundDifference", "0",
                 "FundTotalChange", "-27", "NetIncome", "-29", "FundChange_1", "-37"));
         assertTrue(report.warnings().isEmpty());
@@ -144,11 +147,11 @@ class ReportTest
      * Keeps daily differences visible even when the period balances.
      * @throws IOException if the example cannot be read
      */
-    @Test void differentTransferDates() throws IOException
+    @Test void verifyDifferentTransferDates() throws IOException
     {
         loadFunds();
         inputs.setProperty("LedgerIssueDate_6", "2026-03-18");
-        var report = verify(Map.of("FundTransferDifference", "0"));
+        var report = verifyReport(Map.of("FundTransferDifference", "0"));
         assertTrue(report.warnings().contains("FundTransferDifference on 2026-03-17 is -10"));
         assertTrue(report.warnings().contains("FundTransferDifference on 2026-03-18 is 10"));
     }
@@ -157,12 +160,12 @@ class ReportTest
      * Identifies missing allocations separately from a declaration error.
      * @throws IOException if the example cannot be read
      */
-    @Test void unresolvedFund() throws IOException
+    @Test void verifyUnresolvedFund() throws IOException
     {
         loadFunds();
         inputs.setProperty("LedgerFund_6", "Unknown");
         inputs.setProperty("FundClosing_16", "9.99");
-        var report = verify(Map.of("ClosingFundDifference", "-0.01", "FundTransfersIn", "10"));
+        var report = verifyReport(Map.of("ClosingFundDifference", "-0.01", "FundTransfersIn", "10"));
         assertTrue(report.warnings().contains("Missing or unknown LedgerFund_6"));
         assertTrue(report.warnings().contains("ClosingFundDifference -0.01"));
     }
@@ -171,12 +174,14 @@ class ReportTest
      * Prevents double counting when names differ only in capitalization.
      * @throws IOException if the example cannot be read
      */
-    @Test void ambiguousFund() throws IOException
+    @Test void verifyAmbiguousFund() throws IOException
     {
         loadFunds();
         inputs.setProperty("FundName_16", "GENERAL");
-        assertTrue(assertThrows(IllegalArgumentException.class, () -> Schedules.report(inputs::getProperty))
-                .getMessage().contains("FundName_16"));
+        assertTrue(assertThrows(IllegalArgumentException.class,
+                                () -> AccountingSchedules.buildReport(inputs::getProperty))
+                           .getMessage()
+                           .contains("FundName_16"));
     }
 
     /**
@@ -195,10 +200,10 @@ class ReportTest
      * Verifies one-sided event netting and the distinct workbook variance.
      * @throws IOException if the example cannot be read
      */
-    @Test void budgetBridge() throws IOException
+    @Test void verifyBudgetBridge() throws IOException
     {
         loadBudget();
-        var report = verify(Map.of("BudgetEventActual", "-12", "BudgetExpenseVariance", "5",
+        var report = verifyReport(Map.of("BudgetEventActual", "-12", "BudgetExpenseVariance", "5",
                 "BudgetNetActual", "-27", "BudgetNetPlan", "-5", "BudgetNetVariance", "-32",
                 "BudgetNetActualLessPlan", "-22", "BudgetAdjustments", "-2",
                 "BudgetAdjustedNet", "-29", "BudgetDifference", "0", "EventNet_1", "8"));
@@ -209,26 +214,27 @@ class ReportTest
      * Separates receipts from purchases when both sides name the same event.
      * @throws IOException if the example cannot be read
      */
-    @Test void separateEventSpending() throws IOException
+    @Test void verifySeparateEventSpending() throws IOException
     {
         loadBudget();
         inputs.setProperty("BudgetOfficerName_1", "SPRING FAIR");
-        verify(Map.of("BudgetEventActual", "13", "BudgetOfficerActual", "25",
+        verifyReport(Map.of("BudgetEventActual", "13", "BudgetOfficerActual", "25",
                 "BudgetOfficerRate", "0", "BudgetNetActual", "-27"));
         inputs.setProperty("BudgetGeneralName_1", "Spring Fair");
-        assertThrows(IllegalArgumentException.class, () -> Schedules.report(inputs::getProperty));
+        assertThrows(IllegalArgumentException.class,
+                     () -> AccountingSchedules.buildReport(inputs::getProperty));
     }
 
     /**
      * Distinguishes missing classifications from unknown budget names.
      * @throws IOException if the example cannot be read
      */
-    @Test void budgetExceptions() throws IOException
+    @Test void verifyBudgetExceptions() throws IOException
     {
         loadBudget();
         inputs.remove("LedgerBudgetItem_2");
         inputs.setProperty("LedgerBudgetItem_3", "Unknown");
-        var report = verify(Map.of("BudgetUnassigned", "-15", "BudgetDifference", "-8"));
+        var report = verifyReport(Map.of("BudgetUnassigned", "-15", "BudgetDifference", "-8"));
         assertTrue(report.warnings().contains("Unknown LedgerBudgetItem_3"));
     }
 
@@ -236,7 +242,7 @@ class ReportTest
      * Traces merchant fees and refunds separately from unrelated event spending.
      * @throws IOException if the example cannot be read
      */
-    @Test void eventChannels() throws IOException
+    @Test void verifyEventChannels() throws IOException
     {
         loadBudget();
         inputs.setProperty("EventMerchant_1", "Cards");
@@ -245,7 +251,7 @@ class ReportTest
         inputs.setProperty("ExpenseLabelEventRefunds", "Refund");
         inputs.setProperty("Split1Expense_1", "Fee");
         inputs.setProperty("Split2Expense_1", "Refund");
-        verify(Map.of("EventChannel1Receipts_1", "8", "EventChannel0Fees_1", "-20",
+        verifyReport(Map.of("EventChannel1Receipts_1", "8", "EventChannel0Fees_1", "-20",
                 "EventChannel0Refunds_1", "-5", "EventNet_1", "-17"));
     }
 }

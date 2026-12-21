@@ -5,12 +5,12 @@ import java.time.YearMonth;
 import java.util.*;
 
 import static java.math.BigDecimal.ZERO;
-import static org.sca.exchequer.WorkbookNames.fields;
+import static org.sca.exchequer.WorkbookNames.getFields;
 
 /** Outstanding asset and liability schedules supporting the consolidated return. */
-final class OpenItems
+final class OpenItemSchedules
 {
-    private final Schedules input;
+    private final AccountingSchedules input;
     private final Map<String, BigDecimal> activity;
     private final List<String> warnings;
     private final List<String> lines = new ArrayList<>();
@@ -22,7 +22,8 @@ final class OpenItems
      * @param activity posted amounts through the reporting cutoff
      * @param warnings findings already collected during posting
      */
-    private OpenItems(Schedules input, Map<String, BigDecimal> activity, List<String> warnings)
+    private OpenItemSchedules(AccountingSchedules input, Map<String, BigDecimal> activity,
+                              List<String> warnings)
     {
         this.input = input;
         this.activity = activity;
@@ -36,18 +37,20 @@ final class OpenItems
      * @param warnings existing posting findings
      * @return printable rows, numeric fields and unresolved differences
      */
-    static Registers.Result calculate(Schedules input, Map<String, BigDecimal> activity, List<String> warnings)
+    static AccountingRegisters.RegisterOutput
+    buildSchedules(AccountingSchedules input, Map<String, BigDecimal> activity, List<String> warnings)
     {
-        var report = new OpenItems(input, activity, warnings);
-        report.lines.add(Registers.row("Schedule", "Source", "Year", "Party", "Reason", "Type", "Budget",
-                "Original", "Settlement", "Applied", "Remaining", "ClosingBalance", "Difference"));
-        report.schedule("Receivable", "Receivables");
-        report.schedule("Prepaid", "PrepaidExpenses");
-        report.schedule("OtherAsset", "OtherAssets");
-        report.schedule("Deferred", "DeferredRevenue");
-        report.schedule("Payable", "Payables");
-        report.schedule("OtherLiability", "OtherLiabilities");
-        return new Registers.Result(List.copyOf(report.lines), Map.copyOf(report.amounts),
+        var report = new OpenItemSchedules(input, activity, warnings);
+        report.lines.add(AccountingRegisters.formatRow("Schedule", "Source", "Year", "Party", "Reason",
+                                                       "Type", "Budget", "Original", "Settlement", "Applied",
+                                                       "Remaining", "ClosingBalance", "Difference"));
+        report.appendSchedule("Receivable", "Receivables");
+        report.appendSchedule("Prepaid", "PrepaidExpenses");
+        report.appendSchedule("OtherAsset", "OtherAssets");
+        report.appendSchedule("Deferred", "DeferredRevenue");
+        report.appendSchedule("Payable", "Payables");
+        report.appendSchedule("OtherLiability", "OtherLiabilities");
+        return new AccountingRegisters.RegisterOutput(List.copyOf(report.lines), Map.copyOf(report.amounts),
                                     List.copyOf(report.warnings));
     }
 
@@ -57,9 +60,9 @@ final class OpenItems
      * @param prefix schedule field prefix
      * @param balance balance sheet line suffix
      */
-    private void schedule(String prefix, String balance)
+    private void appendSchedule(String prefix, String balance)
     {
-        var movements = fields(prefix + "Activity");
+        var movements = getFields(prefix + "Activity");
         var available = new LinkedHashMap<Integer, BigDecimal>();
         for (int i = 0; i < movements.size(); i++)
         {
@@ -71,28 +74,29 @@ final class OpenItems
         var total = ZERO;
         for (boolean opening : List.of(true, false))
         {
-            var sources = opening ? fields(prefix + "Detail") : movements;
+            var sources = opening ? getFields(prefix + "Detail") : movements;
             for (int i = 0; i < sources.size(); i++)
             {
                 String key = sources.get(i);
-                var original = opening ? input.number(key) : activity.getOrDefault(key, ZERO);
+                var original = opening ? input.readNumber(key) : activity.getOrDefault(key, ZERO);
                 if (original.signum() == 0 || !opening && original.signum() < 0)
                     continue;
-                String link = fields(opening ? prefix + "Settlement" : "LedgerSettlement").get(i);
-                String budget = text(opening ? prefix + "Budget" : "LedgerBudgetItem", i);
-                var applied = apply(link, budget, original, available);
+                String link = getFields(opening ? prefix + "Settlement" : "LedgerSettlement").get(i);
+                String budget = readText(opening ? prefix + "Budget" : "LedgerBudgetItem", i);
+                var applied = applySettlement(link, budget, original, available);
                 var remaining = original.subtract(applied);
                 if (opening)
-                    amounts.put(fields(prefix + "Remaining").get(i), remaining);
+                    amounts.put(getFields(prefix + "Remaining").get(i), remaining);
                 if (!opening && remaining.signum() == 0)
                     continue;
-                amounts.put(fields(prefix + "OpenAmount").get(row++), remaining);
+                amounts.put(getFields(prefix + "OpenAmount").get(row++), remaining);
                 total = total.add(remaining);
-                lines.add(Registers.row(prefix, key, opening ? text(prefix + "Year", i) : input.year,
-                        text(opening ? prefix + "Party" : "LedgerPayee", i),
-                        text(opening ? prefix + "Reason" : "LedgerNotes", i),
-                        opening ? text(prefix + "Type", i) : "", budget, original,
-                        input.text(link), applied, remaining, "", ""));
+                lines.add(AccountingRegisters.formatRow(
+                        prefix, key, opening ? readText(prefix + "Year", i) : input.year,
+                        readText(opening ? prefix + "Party" : "LedgerPayee", i),
+                        readText(opening ? prefix + "Reason" : "LedgerNotes", i),
+                        opening ? readText(prefix + "Type", i) : "", budget, original, input.readText(link),
+                        applied, remaining, "", ""));
             }
         }
         for (var entry : available.entrySet())
@@ -104,7 +108,8 @@ final class OpenItems
         var difference = total.subtract(closing);
         amounts.put(prefix + "OpenTotal", total);
         amounts.put(prefix + "OpenDifference", difference);
-        lines.add(Registers.row(prefix, "Total", "", "", "", "", "", "", "", "", total, closing, difference));
+        lines.add(AccountingRegisters.formatRow(prefix, "Total", "", "", "", "", "", "", "", "", total,
+                                                closing, difference));
         if (difference.signum() != 0)
             warnings.add(prefix + "OpenDifference " + difference + " against Closing" + balance);
     }
@@ -119,28 +124,29 @@ final class OpenItems
      * @param available remaining settlement capacity by ledger identifier
      * @return amount applied to this item
      */
-    private BigDecimal apply(String link, String budget, BigDecimal original, Map<Integer, BigDecimal> available)
+    private BigDecimal applySettlement(String link, String budget, BigDecimal original,
+                                       Map<Integer, BigDecimal> available)
     {
-        if (input.text(link).isBlank())
+        if (input.readText(link).isBlank())
             return ZERO;
-        var id = input.number(link);
+        var id = input.readNumber(link);
         if (id.signum() <= 0 || id.stripTrailingZeros().scale() > 0
-                || id.compareTo(BigDecimal.valueOf(fields("LedgerIssueDate").size())) > 0)
+                || id.compareTo(BigDecimal.valueOf(getFields("LedgerIssueDate").size())) > 0)
             throw new IllegalArgumentException("Invalid transaction identifier in " + link);
         int index = id.intValueExact() - 1;
-        var issued = input.checkedDate(fields("LedgerIssueDate").get(index));
+        var issued = input.readDate(getFields("LedgerIssueDate").get(index));
         if (issued != null && issued.getYear() == input.year
                 && issued.isAfter(YearMonth.of(input.year, input.quarter * 3).atEndOfMonth()))
             return ZERO;
-        if (!budget.strip().equalsIgnoreCase(text("LedgerBudgetItem", index).strip()))
+        if (!budget.strip().equalsIgnoreCase(readText("LedgerBudgetItem", index).strip()))
         {
-            warnings.add(link + " does not match " + fields("LedgerBudgetItem").get(index));
+            warnings.add(link + " does not match " + getFields("LedgerBudgetItem").get(index));
             return ZERO;
         }
         var capacity = available.getOrDefault(index + 1, ZERO);
         if (capacity.signum() == 0)
         {
-            warnings.add(link + " has no available settlement at " + fields("LedgerIssueDate").get(index));
+            warnings.add(link + " has no available settlement at " + getFields("LedgerIssueDate").get(index));
             return ZERO;
         }
         var used = original.max(ZERO).min(capacity);
@@ -154,8 +160,8 @@ final class OpenItems
      * @param index zero-based position
      * @return input text or an empty string
      */
-    private String text(String range, int index)
+    private String readText(String range, int index)
     {
-        return input.text(fields(range).get(index));
+        return input.readText(getFields(range).get(index));
     }
 }

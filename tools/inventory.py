@@ -6,38 +6,38 @@ import xml.etree.ElementTree as ET
 root = Path(__file__).resolve().parents[1]
 resources = root/'src/main/resources'
 book = zipfile.ZipFile(sys.argv[1])
-def xml(name):
+def read_xml(name):
     """Parse an XML part under xl after removing its default namespace."""
     return ET.fromstring(re.sub(b' xmlns="[^"]+"', b'', book.read('xl/'+name+'.xml')))
 
-sheets = [s.get('name') for s in xml('workbook').find('sheets')]
-fills = [int(x.get('fillId','0')) for x in xml('styles').find('cellXfs')]
+sheets = [s.get('name') for s in read_xml('workbook').find('sheets')]
+fills = [int(x.get('fillId','0')) for x in read_xml('styles').find('cellXfs')]
 owners = ['help','organization','appointments','committee','instruments','asset-items',
           'liability-items','banking','property','budgets','journal','balance','income',
           'support','query','annual','supplies','instruments','funds','notes']
 reports = {'BalanceStmt','IncomeStmt','AllChecksTfrs','FundTransfers','WorkbookSummary','TransactionsList'}
 assert len(sheets)==20 and sheets[10]=='Ledger' and sheets[-1]=='Notes'
 address = re.compile(r'([A-Z]+)([0-9]+)')
-def colnum(c):
+def get_column_number(c):
     """Convert column letters to one-based coordinates for range comparisons."""
     n=0
     for ch in c: n=n*26+ord(ch)-64
     return n
 
-def spans(nodes, attr):
+def parse_spans(nodes, attr):
     """Convert space-separated worksheet areas into inclusive numeric rectangles."""
     result=[]
     for node in nodes:
         for area in node.get(attr,'').split():
             ends=area.replace('$','').split(':')
             a,b=map(address.fullmatch,(ends[0],ends[-1]))
-            result.append((colnum(a[1]),int(a[2]),colnum(b[1]),int(b[2])))
+            result.append((get_column_number(a[1]),int(a[2]),get_column_number(b[1]),int(b[2])))
     return result
 
 quotes=re.compile(r'"(?:[^"]|"")*"')
 cross=re.compile(r"(?:'([^']+)'|([A-Za-z0-9_]+))!")
 functions=re.compile(r'([A-Z]+)\(')
-def classify(sheet,c,r,kind,blue,valid,formula):
+def classify_cell(sheet,c,r,kind,blue,valid,formula):
     """Infer cell responsibilities from the sheet, address, content, fill and validation evidence."""
     key=c+str(r)
     tags=set()
@@ -61,10 +61,10 @@ def classify(sheet,c,r,kind,blue,valid,formula):
         if '"' in formula: evidence.add('text-literal')
         if re.search(r'(?<![A-Za-z0-9_$])\d+',code): evidence.add('number-literal')
         if '#REF!' in code: evidence.add('broken')
-        if sheet in reports or (sheet=='Summary' and colnum(c)<=9): tags.add('output')
+        if sheet in reports or (sheet=='Summary' and get_column_number(c)<=9): tags.add('output')
         if sheet=='WorkbookTables': tags.add('infrastructure')
         if sheet=='Ledger' and r>=9:
-            if colnum('FK')<=colnum(c)<=colnum('HI'):
+            if get_column_number('FK')<=get_column_number(c)<=get_column_number('HI'):
                 tags.update(['validation','controller-candidate'])
             elif c in ('U','V','W','X','HW','AO','AR','BO','BR','CO','CR','DO','DR'):
                 tags.add('rule')
@@ -105,7 +105,7 @@ def classify(sheet,c,r,kind,blue,valid,formula):
         tags.update(['configuration','reference']); owner='classification'
     elif sheet=='Summary' and c=='S' and 7<=r<=10:
         tags.add('constant'); owner='period'
-    elif sheet=='Summary' and colnum(c)>=18:
+    elif sheet=='Summary' and get_column_number(c)>=18:
         tags.update(['configuration','reference-candidate','review'])
     elif kind=='text':
         tags.add('display-candidate')
@@ -120,8 +120,8 @@ with open(resources/'architecture.tsv','w',encoding='utf8',newline='') as out:
     writer=csv.writer(out,delimiter='\t',lineterminator='\n')
     writer.writerow('sheet column first last owner kind roles evidence references'.split())
     for i,sheet in enumerate(sheets,1):
-        page=xml('worksheets/sheet'+str(i))
-        ranges=spans(page.iter('dataValidation'),'sqref')
+        page=read_xml('worksheets/sheet'+str(i))
+        ranges=parse_spans(page.iter('dataValidation'),'sqref')
         valid=set()
         for x,y,u,v in ranges:
             valid.update((a,b) for a in range(x,u+1) for b in range(y,v+1))
@@ -139,8 +139,8 @@ with open(resources/'architecture.tsv','w',encoding='utf8',newline='') as out:
             elif cell.find('v') is None and cell.find('is') is None: kind='blank'
             elif cell.get('t') in ('s','str','inlineStr'): kind='text'
             else: kind='scalar'
-            token=(colnum(c),r)
-            info=classify(sheet,c,r,kind,fills[int(cell.get('s','0'))] in (9,10),token in valid,code)
+            token=(get_column_number(c),r)
+            info=classify_cell(sheet,c,r,kind,fills[int(cell.get('s','0'))] in (9,10),token in valid,code)
             valid.discard(token)
             counts.update(['cells',kind]+info[2].split(',')+info[3].split(','))
             for ref in info[4].split(','):

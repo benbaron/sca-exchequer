@@ -3,7 +3,7 @@ package org.sca.exchequer;
 import java.math.BigDecimal;
 import java.util.*;
 import static java.math.BigDecimal.ZERO;
-import static org.sca.exchequer.WorkbookNames.fields;
+import static org.sca.exchequer.WorkbookNames.getFields;
 
 /** Branch transfers use the first split to select the whole instrument. */
 enum TransferSchedules
@@ -34,12 +34,13 @@ enum TransferSchedules
      * @param ledger signed split amounts and active flags
      * @return printable detail, workbook amounts and review warnings
      */
-    static Registers.Result render(Schedules input, Map<String, BigDecimal> ledger)
+    static AccountingRegisters.RegisterOutput buildTransferSchedules(AccountingSchedules input,
+                                                                     Map<String, BigDecimal> ledger)
     {
         var lines = new ArrayList<String>();
         var amounts = new LinkedHashMap<String, BigDecimal>();
         var warnings = new ArrayList<String>();
-        lines.add(Registers.row("Schedule", "Sources", "Branch", "Counterparty", "Reference",
+        lines.add(AccountingRegisters.formatRow("Schedule", "Sources", "Branch", "Counterparty", "Reference",
                 "InstrumentDate", "Recognition", "Reason", "Amount", "AsEventIncome"));
         for (var form : values())
         {
@@ -47,50 +48,54 @@ enum TransferSchedules
             int row = 0;
             var total = ZERO;
             var events = ZERO;
-            for (int i = 0; i < fields("LedgerIssueDate").size(); i++)
+            for (int i = 0; i < getFields("LedgerIssueDate").size(); i++)
             {
-                boolean active = ledger.get(fields("LedgerActive").get(i)).signum() != 0;
-                String category = fields(form.incoming ? "Split1Revenue" : "Split1Expense").get(i);
-                boolean selected = active && form.labels.stream().anyMatch(label -> input.matches(category, label));
-                boolean merchant = form == ExternalOut && input.number("MerchantSameEntity").signum() != 0;
+                boolean active = ledger.get(getFields("LedgerActive").get(i)).signum() != 0;
+                String category = getFields(form.incoming ? "Split1Revenue" : "Split1Expense").get(i);
+                boolean selected = active && form.labels.stream().anyMatch(
+                                                     label -> input.matchesSetting(category, label));
+                boolean merchant =
+                        form == ExternalOut && input.readNumber("MerchantSameEntity").signum() != 0;
                 if (!selected && !merchant)
                     continue;
                 var sources = new StringJoiner(", ");
-                var amount = merchant ? instrument(input, ledger, i, true, sources) : ZERO;
+                var amount = merchant ? sumInstrumentSplits(input, ledger, i, true, sources) : ZERO;
                 boolean remittance = merchant && amount.signum() != 0;
                 if (!remittance)
                 {
                     if (!selected)
                         continue;
-                    amount = instrument(input, ledger, i, false, sources);
+                    amount = sumInstrumentSplits(input, ledger, i, false, sources);
                 }
                 if (!form.incoming)
                     amount = amount.negate();
-                String cardKey = fields("LedgerCardMerchant").get(i);
-                boolean event = form == ExternalIn && !input.text(cardKey).isBlank();
+                String cardKey = getFields("LedgerCardMerchant").get(i);
+                boolean event = form == ExternalIn && !input.readText(cardKey).isBlank();
                 if (event)
                 {
-                    warnings.add("Verify event income inferred from " + cardKey + " because the template lookup is invalid");
-                    amounts.put(fields("TransferExternalEventIn").get(row), amount);
+                    warnings.add("Verify event income inferred from " + cardKey +
+                                 " because the template lookup is invalid");
+                    amounts.put(getFields("TransferExternalEventIn").get(row), amount);
                     events = events.add(amount);
                 }
                 else
                 {
-                    amounts.put(fields(prefix).get(row), amount);
+                    amounts.put(getFields(prefix).get(row), amount);
                     total = total.add(amount);
                 }
                 if (remittance && !active)
                     warnings.add("Review reversed merchant remittance at " + sources);
-                lines.add(form.detail(input, i, sources, remittance, event, amount));
+                lines.add(form.formatTransferRow(input, i, sources, remittance, event, amount));
                 row++;
             }
             amounts.put(prefix + "Total", total);
             if (form == ExternalIn)
                 amounts.put("TransferExternalEventInTotal", events);
-            lines.add(Registers.row(form, "Total", "", "", "", "", "", "", total,
+            lines.add(AccountingRegisters.formatRow(form, "Total", "", "", "", "", "", "", total,
                     form == ExternalIn ? events : null));
         }
-        return new Registers.Result(List.copyOf(lines), Map.copyOf(amounts), List.copyOf(warnings));
+        return new AccountingRegisters.RegisterOutput(List.copyOf(lines), Map.copyOf(amounts),
+                                                      List.copyOf(warnings));
     }
 
     /**
@@ -103,19 +108,20 @@ enum TransferSchedules
      * @param sources contributing input names
      * @return signed total before the outgoing form reverses its sign
      */
-    private static BigDecimal instrument(Schedules input, Map<String, BigDecimal> ledger, int index,
-                                         boolean merchantOnly, StringJoiner sources)
+    private static BigDecimal sumInstrumentSplits(AccountingSchedules input, Map<String, BigDecimal> ledger,
+                                                  int index, boolean merchantOnly, StringJoiner sources)
     {
         var value = ZERO;
         var keys = new ArrayList<String>();
         for (int part = 1; part <= 4; part++)
         {
             String split = "Split" + part;
-            if (merchantOnly && !input.matches(fields(split + "Expense").get(index), "ExpenseLabelMerchantRemittance"))
+            if (merchantOnly && !input.matchesSetting(getFields(split + "Expense").get(index),
+                                                      "ExpenseLabelMerchantRemittance"))
                 continue;
-            var signed = ledger.get(fields(split + "Signed").get(index));
+            var signed = ledger.get(getFields(split + "Signed").get(index));
             if (signed.signum() != 0)
-                keys.add(fields(split + "Amount").get(index));
+                keys.add(getFields(split + "Amount").get(index));
             value = value.add(signed);
         }
         if (!merchantOnly || value.signum() != 0)
@@ -133,28 +139,29 @@ enum TransferSchedules
      * @param amount signed presentation amount
      * @return tab-separated detail with recognition timing preserved
      */
-    private String detail(Schedules input, int index, StringJoiner sources, boolean remittance,
-                          boolean event, BigDecimal amount)
+    private String formatTransferRow(AccountingSchedules input, int index, StringJoiner sources,
+                                     boolean remittance, boolean event, BigDecimal amount)
     {
-        String party = input.text(fields("LedgerPayee").get(index));
-        String reference = input.text(fields(remittance ? "LedgerCardMerchant" : "LedgerReference").get(index));
+        String party = input.readText(getFields("LedgerPayee").get(index));
+        String reference =
+                input.readText(getFields(remittance ? "LedgerCardMerchant" : "LedgerReference").get(index));
         if (this == ExternalOut && (remittance || (!party.isBlank() &&
-                fields("CorporateAlias").stream().map(input::text).anyMatch(party::equals))))
+                getFields("CorporateAlias").stream().map(input::readText).anyMatch(party::equals))))
         {
-            if (!input.text("CorporateRecipient").isBlank())
-                party = input.text("CorporateRecipient");
+            if (!input.readText("CorporateRecipient").isBlank())
+                party = input.readText("CorporateRecipient");
             if (remittance)
                 party += " - NMR Through " + reference;
         }
-        String reason = input.text(fields("LedgerNotes").get(index));
-        String budget = input.text(fields("LedgerBudgetItem").get(index));
+        String reason = input.readText(getFields("LedgerNotes").get(index));
+        String budget = input.readText(getFields("LedgerBudgetItem").get(index));
         if (!budget.isBlank())
             reason += " -" + budget;
         if (!budget.endsWith(Integer.toString(input.year)))
             reason += " (" + input.year + ")";
-        return Registers.row(this, sources, input.text("BranchName"), party, reference,
-                input.checkedDate(fields(incoming ? "LedgerParty" : "LedgerIssueDate").get(index)),
-                input.text(fields("LedgerRecognitionTiming").get(index)), reason,
+        return AccountingRegisters.formatRow(this, sources, input.readText("BranchName"), party, reference,
+                input.readDate(getFields(incoming ? "LedgerParty" : "LedgerIssueDate").get(index)),
+                input.readText(getFields("LedgerRecognitionTiming").get(index)), reason,
                 event ? null : amount, event ? amount : null);
     }
 }

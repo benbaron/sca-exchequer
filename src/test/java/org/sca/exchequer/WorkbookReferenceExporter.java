@@ -7,7 +7,7 @@ import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.*;
 
 /** Exports reference formulas and checks cached workbook balances for tests. */
-public class Exchequer
+public class WorkbookReferenceExporter
 {
     /**
      * Sums cached numeric amounts using one-based worksheet coordinates. Blank cells
@@ -20,7 +20,7 @@ public class Exchequer
      * @return sum of nonblank cached numeric amounts
      * @throws IllegalStateException if a nonblank cell lacks a cached numeric value
      */
-    static BigDecimal sum(Sheet s, int col, int first, int last)
+    static BigDecimal sumCachedAmounts(Sheet s, int col, int first, int last)
     {
         BigDecimal total = BigDecimal.ZERO;
         for (int r = first; r <= last; r++)
@@ -42,11 +42,13 @@ public class Exchequer
      * @param s worksheet containing the cached numeric values
      * @param col one-based worksheet column
      * @return assets less liabilities rounded to cents
-     * @see #sum
+     * @see #sumCachedAmounts
      */
-    static BigDecimal worth(Sheet s, int col)
+    static BigDecimal calculateNetWorth(Sheet s, int col)
     {
-        return sum(s, col, 15, 23).subtract(sum(s, col, 27, 30)).setScale(2, RoundingMode.HALF_UP);
+        return sumCachedAmounts(s, col, 15, 23)
+                .subtract(sumCachedAmounts(s, col, 27, 30))
+                .setScale(2, RoundingMode.HALF_UP);
     }
     /**
      * Exports worksheet formulas to a new tab-separated file and checks reconciliation from
@@ -74,8 +76,10 @@ public class Exchequer
                     }
             System.out.println("Formulas: " + count);
             Sheet b = book.getSheet("BalanceStmt"), i = book.getSheet("IncomeStmt");
-            var change = worth(b, 9).subtract(worth(b, 8));
-            var income = sum(i, 8, 8, 20).subtract(sum(i, 8, 39, 43)).setScale(2, RoundingMode.HALF_UP);
+            var change = calculateNetWorth(b, 9).subtract(calculateNetWorth(b, 8));
+            var income = sumCachedAmounts(i, 8, 8, 20)
+                                 .subtract(sumCachedAmounts(i, 8, 39, 43))
+                                 .setScale(2, RoundingMode.HALF_UP);
             System.out.println("Net worth change: " + change);
             System.out.println("Net income: " + income);
             System.out.println("Difference: " + change.subtract(income));

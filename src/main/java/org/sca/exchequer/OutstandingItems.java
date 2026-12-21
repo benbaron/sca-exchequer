@@ -6,9 +6,9 @@ import java.util.*;
 import static java.math.BigDecimal.ZERO;
 
 /** Signed amounts. An opening reversal supersedes the statement date (CarryReversalDate overrides CarryClearingDate). */
-final class Outstanding
+final class OutstandingItems
 {
-    enum Kind
+    enum ItemKind
     {
         OUTGOING,
         INCOMING_INSTRUMENT,
@@ -22,7 +22,7 @@ final class Outstanding
      * @param cleared statement date or null if pending
      * @param reversed reversal date or null if absent
      */
-    record Item(BigDecimal amount, boolean hasReference, LocalDate cleared, LocalDate reversed)
+    record PendingItem(BigDecimal amount, boolean hasReference, LocalDate cleared, LocalDate reversed)
     {
         /**
          * Classifies negative amounts as payments and separates positive receipts by the presence
@@ -30,11 +30,11 @@ final class Outstanding
          *
          * @return payment, referenced receipt or cash classification
          */
-        Kind kind()
+        ItemKind classifyItem()
         {
             if (amount.signum() < 0)
-                return Kind.OUTGOING;
-            return hasReference ? Kind.INCOMING_INSTRUMENT : Kind.CASH;
+                return ItemKind.OUTGOING;
+            return hasReference ? ItemKind.INCOMING_INSTRUMENT : ItemKind.CASH;
         }
     }
     /**
@@ -47,8 +47,8 @@ final class Outstanding
      * @param internalTransfer whether the transfer stays within the organization
      * @param badDebt whether the bad-debt exclusion applies
      */
-    record Movement(int sourceRow, LocalDate issued, Item item, boolean affectsBank, boolean internalTransfer,
-                    boolean badDebt)
+    record LedgerMovement(int sourceRow, LocalDate issued, PendingItem item, boolean affectsBank,
+                          boolean internalTransfer, boolean badDebt)
     {
     }
     /**
@@ -58,7 +58,7 @@ final class Outstanding
      * @param resolved signed opening items resolved by cutoff
      * @param additions new movements still pending at cutoff
      */
-    record Totals(BigDecimal opening, BigDecimal resolved, BigDecimal additions)
+    record MovementTotals(BigDecimal opening, BigDecimal resolved, BigDecimal additions)
     {
         /**
          * Returns the signed carryforward after removing resolved opening amounts and adding new
@@ -66,7 +66,7 @@ final class Outstanding
          *
          * @return signed amount still outstanding at cutoff
          */
-        BigDecimal closing()
+        BigDecimal calculateClosingBalance()
         {
             return opening.subtract(resolved).add(additions);
         }
@@ -79,8 +79,8 @@ final class Outstanding
      * @param reversedPayments signed total of reversed opening payments
      * @param reversedReceipts signed total of reversed opening receipts
      */
-    record Result(Map<Kind, Totals> totals, List<Movement> selected, BigDecimal reversedPayments,
-                  BigDecimal reversedReceipts)
+    record OutstandingRegister(Map<ItemKind, MovementTotals> totals, List<LedgerMovement> selected,
+                               BigDecimal reversedPayments, BigDecimal reversedReceipts)
     {
     }
 
@@ -96,23 +96,24 @@ final class Outstanding
      * @param movements ledger candidates before cutoff and eligibility checks
      * @return category totals, selected ledger rows and opening reversals
      * @throws IllegalArgumentException if a selected movement is reversed but still uncleared at cutoff
-     * @see Totals#closing
+     * @see MovementTotals#calculateClosingBalance
      */
-    static Result calculate(LocalDate cutoff, List<Item> opening, List<Movement> movements)
+    static OutstandingRegister calculateOutstandingItems(LocalDate cutoff, List<PendingItem> opening,
+                                                         List<LedgerMovement> movements)
     {
-        var totals = new EnumMap<Kind, Totals>(Kind.class);
-        for (Kind kind : Kind.values())
-            totals.put(kind, new Totals(ZERO, ZERO, ZERO));
-        var selected = new ArrayList<Movement>();
+        var totals = new EnumMap<ItemKind, MovementTotals>(ItemKind.class);
+        for (ItemKind kind : ItemKind.values())
+            totals.put(kind, new MovementTotals(ZERO, ZERO, ZERO));
+        var selected = new ArrayList<LedgerMovement>();
         var payments = ZERO;
         var receipts = ZERO;
         for (var item : opening)
         {
             var event = item.reversed() != null ? item.reversed() : item.cleared();
             boolean resolved = event != null && !event.isAfter(cutoff);
-            var old = totals.get(item.kind());
-            totals.put(item.kind(),
-                       new Totals(old.opening().add(item.amount()),
+            var old = totals.get(item.classifyItem());
+            totals.put(item.classifyItem(),
+                       new MovementTotals(old.opening().add(item.amount()),
                                   resolved ? old.resolved().add(item.amount()) : old.resolved(), ZERO));
             if (resolved && item.reversed() != null)
             {
@@ -136,10 +137,10 @@ final class Outstanding
                 throw new IllegalArgumentException("Review uncleared reversal for ledger row " +
                                                    movement.sourceRow());
             selected.add(movement);
-            var old = totals.get(item.kind());
-            totals.put(item.kind(),
-                       new Totals(old.opening(), old.resolved(), old.additions().add(item.amount())));
+            var old = totals.get(item.classifyItem());
+            totals.put(item.classifyItem(),
+                       new MovementTotals(old.opening(), old.resolved(), old.additions().add(item.amount())));
         }
-        return new Result(Map.copyOf(totals), List.copyOf(selected), payments, receipts);
+        return new OutstandingRegister(Map.copyOf(totals), List.copyOf(selected), payments, receipts);
     }
 }

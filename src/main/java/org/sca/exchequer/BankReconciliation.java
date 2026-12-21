@@ -17,7 +17,7 @@ final class BankReconciliation
      * @param cleared statement date or null if pending
      * @param reversed reversal date or null if still active
      */
-    record Entry(BigDecimal amount, LocalDate issued, LocalDate cleared, LocalDate reversed)
+    record BankEntry(BigDecimal amount, LocalDate issued, LocalDate cleared, LocalDate reversed)
     {
     }
     /**
@@ -31,8 +31,9 @@ final class BankReconciliation
      * @param priorException whether an earlier cutoff had a discrepancy
      * @param openingReversals cumulative signed adjustment for reversed opening items
      */
-    record Month(BigDecimal ledger, BigDecimal statement, BigDecimal outstanding, BigDecimal adjusted,
-                 BigDecimal difference, boolean priorException, BigDecimal openingReversals)
+    record MonthlyBalance(BigDecimal ledger, BigDecimal statement, BigDecimal outstanding,
+                          BigDecimal adjusted, BigDecimal difference, boolean priorException,
+                          BigDecimal openingReversals)
     {
     }
 
@@ -52,14 +53,14 @@ final class BankReconciliation
      * @param current signed transactions issued during the reporting year
      * @return immutable snapshots in opening and monthly order
      * @throws IllegalArgumentException if the opening statement is missing or more than twelve months are supplied
-     * @see BankReport#read
+     * @see BankReport#buildReport
      */
-    static List<Month> calculate(int year, BigDecimal openingBook, List<BigDecimal> statements,
-                                 List<Entry> carry, List<Entry> current)
+    static List<MonthlyBalance> reconcileMonths(int year, BigDecimal openingBook, List<BigDecimal> statements,
+                                 List<BankEntry> carry, List<BankEntry> current)
     {
         if (statements.isEmpty() || statements.size() > 13)
             throw new IllegalArgumentException("Expected opening and up to twelve monthly balances");
-        var months = new ArrayList<Month>();
+        var months = new ArrayList<MonthlyBalance>();
         boolean priorException = false;
         for (int m = 0; m < statements.size(); m++)
         {
@@ -87,12 +88,12 @@ final class BankReconciliation
                 else
                     pending = pending.add(item.amount());
             }
-            var book = Rules.round(settledBook.add(pending));
+            var book = StatementCalculations.roundToCents(settledBook.add(pending));
             var outstanding = pendingOpening.add(pending);
             var statement = statements.get(m);
-            var adjusted = Rules.round(statement.add(outstanding));
-            var difference = Rules.round(book.subtract(adjusted));
-            months.add(new Month(book, statement, outstanding, adjusted, difference, priorException,
+            var adjusted = StatementCalculations.roundToCents(statement.add(outstanding));
+            var difference = StatementCalculations.roundToCents(book.subtract(adjusted));
+            months.add(new MonthlyBalance(book, statement, outstanding, adjusted, difference, priorException,
                                  reversedOpening));
             priorException |= difference.signum() != 0;
         }

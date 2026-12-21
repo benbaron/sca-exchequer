@@ -21,11 +21,11 @@ final class ConsolidatedReport
      * @param group symbolic range in presentation order
      * @return sum after deducting separately presented sales costs
      */
-    private static BigDecimal detail(Function<String, BigDecimal> read, Map<String, BigDecimal> result,
+    private static BigDecimal sumDetail(Function<String, BigDecimal> read, Map<String, BigDecimal> result,
                                      String group)
     {
         var total = ZERO;
-        for (String field : fields(group))
+        for (String field : getFields(group))
         {
             var value = read.apply(field);
             if (field.equals("IncomeInventorySalesCost") || field.equals("IncomeAdvertisingCost"))
@@ -42,28 +42,29 @@ final class ConsolidatedReport
      * @param read source of balance and income detail, excluding calculated totals
      * @return ordered signed amounts for the consolidated report
      */
-    static Map<String, BigDecimal> consolidate(Function<String, BigDecimal> read)
+    static Map<String, BigDecimal> consolidateStatements(Function<String, BigDecimal> read)
     {
         var result = new LinkedHashMap<String, BigDecimal>();
         for (String period : List.of("Opening", "Closing"))
         {
-            var assets = detail(read, result, period + "Assets");
-            var liabilities = detail(read, result, period + "Liabilities");
+            var assets = sumDetail(read, result, period + "Assets");
+            var liabilities = sumDetail(read, result, period + "Liabilities");
             result.put("Consolidated" + period + "TotalAssets", assets);
             result.put("Consolidated" + period + "TotalLiabilities", liabilities);
             result.put("Consolidated" + period + "NetWorth", assets.subtract(liabilities));
         }
-        var change = result.get("ConsolidatedClosingNetWorth").subtract(result.get("ConsolidatedOpeningNetWorth"));
-        var revenue = detail(read, result, "ConsolidatedRevenueLines");
+        var change =
+                result.get("ConsolidatedClosingNetWorth").subtract(result.get("ConsolidatedOpeningNetWorth"));
+        var revenue = sumDetail(read, result, "ConsolidatedRevenueLines");
         var expenses = ZERO;
-        for (String function : functions())
+        for (String function : getFunctions())
         {
-            var amount = detail(read, result, function + "ExpenseLines");
+            var amount = sumDetail(read, result, function + "ExpenseLines");
             result.put("Consolidated" + function + "ExpenseTotal", amount);
             expenses = expenses.add(amount);
         }
         result.put("ConsolidatedOperatingExpenses", expenses);
-        for (String field : fields("ExpenseLines"))
+        for (String field : getFields("ExpenseLines"))
         {
             if (field.equals("OperatingExpenses"))
                 continue;
@@ -77,7 +78,7 @@ final class ConsolidatedReport
         result.put("ConsolidatedNetIncome", income);
         result.put("ConsolidatedChangeNetWorth", change);
         result.put("ConsolidatedReportedIncome", income);
-        result.put("ConsolidatedDifference", Rules.round(change.subtract(income)));
+        result.put("ConsolidatedDifference", StatementCalculations.roundToCents(change.subtract(income)));
         return Collections.unmodifiableMap(result);
     }
 
@@ -87,37 +88,42 @@ final class ConsolidatedReport
      * @param source named ledger, branch and reporting inputs
      * @return tab-separated summary, numeric controls and warnings for review
      * @throws IllegalArgumentException if required financial inputs cannot be calculated
-     * @see Schedules#report
-     * @see Validation#check
+     * @see AccountingSchedules#buildReport
+     * @see ReturnValidation#validateReturn
      */
-    static Registers.Result render(Function<String, String> source)
+    static AccountingRegisters.RegisterOutput buildReport(Function<String, String> source)
     {
-        var input = new Schedules(source);
-        var report = Schedules.report(source);
-        var amounts = new LinkedHashMap<>(consolidate(key -> Objects.requireNonNull(report.amounts().get(key), key)));
+        var input = new AccountingSchedules(source);
+        var report = AccountingSchedules.buildReport(source);
+        var amounts = new LinkedHashMap<>(
+                consolidateStatements(key -> Objects.requireNonNull(report.amounts().get(key), key)));
         amounts.put("ReconciliationDifference", report.amounts().get("ReconciliationDifference"));
         var warnings = new ArrayList<String>();
-        for (var finding : Validation.check(source, () -> report))
-            warnings.add(Registers.row(finding.level(), finding.field(), finding.message()));
+        for (var finding : ReturnValidation.validateReturn(source, () -> report))
+            warnings.add(AccountingRegisters.formatRow(finding.level(), finding.field(), finding.message()));
         if (amounts.get("ConsolidatedDifference").signum() != 0)
-            warnings.add(Registers.row("REVIEW", "ConsolidatedDifference", amounts.get("ConsolidatedDifference")));
+            warnings.add(AccountingRegisters.formatRow("REVIEW", "ConsolidatedDifference",
+                                                       amounts.get("ConsolidatedDifference")));
         if (input.quarter != 4)
-            warnings.add(Registers.row("REVIEW", "ReportingQuarter", "Interim figures. Recalculate at year end."));
-        var review = input.checkedDate("LastBookReviewDate");
+            warnings.add(AccountingRegisters.formatRow("REVIEW", "ReportingQuarter",
+                                                       "Interim figures. Recalculate at year end."));
+        var review = input.readDate("LastBookReviewDate");
         for (String field : List.of("BranchName", "BranchType", "LastBookReviewDate"))
-            if (input.text(field).isBlank())
-                warnings.add(Registers.row("REVIEW", field, "Missing summary information."));
+            if (input.readText(field).isBlank())
+                warnings.add(AccountingRegisters.formatRow("REVIEW", field, "Missing summary information."));
         var lines = new ArrayList<String>();
-        lines.add(Registers.row("Field", "Value"));
-        lines.add(Registers.row("BranchName", input.text("BranchName")));
-        lines.add(Registers.row("BranchType", input.text("BranchType")));
-        lines.add(Registers.row("ReportingYear", input.year));
-        lines.add(Registers.row("ReportingQuarter", input.quarter));
-        lines.add(Registers.row("LastBookReviewDate", review));
-        lines.add(Registers.row("WorkbookReportStatus", input.quarter == 4 ? "FINAL" : "Incomplete"));
-        lines.add(Registers.row("NegativeReportFiled", "N/A"));
-        lines.add(Registers.row("ReviewFindings", warnings.size()));
-        amounts.forEach((field, amount) -> lines.add(Registers.row(field, amount)));
-        return new Registers.Result(List.copyOf(lines), Collections.unmodifiableMap(amounts), List.copyOf(warnings));
+        lines.add(AccountingRegisters.formatRow("Field", "Value"));
+        lines.add(AccountingRegisters.formatRow("BranchName", input.readText("BranchName")));
+        lines.add(AccountingRegisters.formatRow("BranchType", input.readText("BranchType")));
+        lines.add(AccountingRegisters.formatRow("ReportingYear", input.year));
+        lines.add(AccountingRegisters.formatRow("ReportingQuarter", input.quarter));
+        lines.add(AccountingRegisters.formatRow("LastBookReviewDate", review));
+        lines.add(AccountingRegisters.formatRow("WorkbookReportStatus",
+                                                input.quarter == 4 ? "FINAL" : "Incomplete"));
+        lines.add(AccountingRegisters.formatRow("NegativeReportFiled", "N/A"));
+        lines.add(AccountingRegisters.formatRow("ReviewFindings", warnings.size()));
+        amounts.forEach((field, amount) -> lines.add(AccountingRegisters.formatRow(field, amount)));
+        return new AccountingRegisters.RegisterOutput(
+                List.copyOf(lines), Collections.unmodifiableMap(amounts), List.copyOf(warnings));
     }
 }

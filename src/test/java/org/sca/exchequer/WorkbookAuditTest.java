@@ -18,15 +18,15 @@ class WorkbookAuditTest
      * Requires one review row per sheet, including sheets without formulas.
      * @throws IOException if the audit document or responsibility index cannot be read
      */
-    @Test void everySheetHasADisposition() throws IOException
+    @Test void verifySheetCoverage() throws IOException
     {
         var sheets = new LinkedHashSet<String>();
-        try (var reader = Architecture.open())
+        try (var reader = CellResponsibilitySpan.openInventory())
         {
             reader.readLine();
             String row;
             while ((row = reader.readLine()) != null)
-                sheets.add(Architecture.parse(row).sheet());
+                sheets.add(CellResponsibilitySpan.parseSpan(row).sheet());
         }
         var reviewed = new LinkedHashSet<String>();
         for (String line : Files.readAllLines(Path.of("docs/COVERAGE.md")))
@@ -44,45 +44,48 @@ class WorkbookAuditTest
     }
 
     /** Two sub-cent changes can survive consolidation even when each line rounds to zero. */
-    @Test void independentRounding()
+    @Test void verifyIndependentRounding()
     {
         var input = Map.of("ClosingCash", new BigDecimal("0.004"),
                            "ClosingOtherAssets", new BigDecimal("0.004"));
         Function<String, BigDecimal> read = key -> input.getOrDefault(key, ZERO);
-        assertEquals(new BigDecimal("0.01"), ConsolidatedReport.consolidate(read).get("ConsolidatedDifference"));
-        assertEquals(new BigDecimal("0.00"), Rules.calculate(read).get("ReconciliationDifference"));
+        assertEquals(new BigDecimal("0.01"),
+                     ConsolidatedReport.consolidateStatements(read).get("ConsolidatedDifference"));
+        assertEquals(new BigDecimal("0.00"),
+                     StatementCalculations.calculateStatementTotals(read).get("ReconciliationDifference"));
     }
 
     /** Gross and cost components replace their net line exactly once. */
-    @Test void signedSales()
+    @Test void verifySignedSales()
     {
         var input = Map.of("IncomeAdvertisingGross", BigDecimal.TEN, "IncomeAdvertisingCost", BigDecimal.ONE,
-                           "IncomeAdvertising", BigDecimal.valueOf(9),
-                           "IncomeInventorySalesGross", BigDecimal.valueOf(5), "IncomeInventorySalesCost", BigDecimal.valueOf(2),
+                           "IncomeAdvertising", BigDecimal.valueOf(9), "IncomeInventorySalesGross",
+                           BigDecimal.valueOf(5), "IncomeInventorySalesCost", BigDecimal.valueOf(2),
                            "ActivityExpenseSupplies", BigDecimal.valueOf(2), "Donations", BigDecimal.ONE);
-        var actual = ConsolidatedReport.consolidate(key -> input.getOrDefault(key, ZERO));
+        var actual = ConsolidatedReport.consolidateStatements(key -> input.getOrDefault(key, ZERO));
         assertEquals(BigDecimal.valueOf(9), actual.get("ConsolidatedNetIncome"));
         assertEquals(BigDecimal.valueOf(2).negate(), actual.get("ConsolidatedIncomeInventorySalesCost"));
-        actual.keySet().forEach(WorkbookNames::cell);
+        actual.keySet().forEach(WorkbookNames::resolveCell);
     }
 
     /**
      * Checks the same projection from calculated ledger inputs, without any cached workbook amounts.
      * @throws IOException if the named example cannot be read
      */
-    @Test void fromLedger() throws IOException
+    @Test void verifyConsolidationFromLedger() throws IOException
     {
         var properties = new Properties();
         try (var reader = Files.newBufferedReader(Path.of("examples/report.txt")))
         {
             properties.load(reader);
         }
-        var amounts = Schedules.report(properties::getProperty).amounts();
-        var consolidated = ConsolidatedReport.consolidate(field -> Objects.requireNonNull(amounts.get(field), field));
+        var amounts = AccountingSchedules.buildReport(properties::getProperty).amounts();
+        var consolidated = ConsolidatedReport.consolidateStatements(
+                field -> Objects.requireNonNull(amounts.get(field), field));
         assertEquals(0, consolidated.get("ConsolidatedNetIncome").compareTo(BigDecimal.valueOf(-29)));
         assertEquals(0, consolidated.get("ConsolidatedChangeNetWorth").compareTo(BigDecimal.valueOf(-29)));
         assertEquals(0, consolidated.get("ConsolidatedDifference").signum());
-        var expected = new HashSet<>(bindings().keySet());
+        var expected = new HashSet<>(getBindings().keySet());
         expected.removeIf(name -> !name.startsWith("Consolidated"));
         assertEquals(expected, consolidated.keySet());
     }

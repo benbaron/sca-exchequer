@@ -9,7 +9,7 @@ import java.nio.file.*;
 import java.util.*;
 
 /** Command-line access to workbook catalogs and accounting calculations. */
-public final class Main
+public final class ExchequerCli
 {
     /**
      * Resolves named inputs once and rejects aliases that would overwrite the same amount.
@@ -17,14 +17,14 @@ public final class Main
      * @return whether results should use purpose names
      * @throws IllegalArgumentException if two keys identify one field or a name is unknown
      */
-    static boolean normalize(Properties values)
+    static boolean normalizeInputs(Properties values)
     {
         boolean named = false;
         var normalized = new Properties();
         for (String key : values.stringPropertyNames())
         {
             boolean address = key.contains("!");
-            String field = address ? name(key) : name(cell(key));
+            String field = address ? resolveName(key) : resolveName(resolveCell(key));
             if (normalized.putIfAbsent(field, values.getProperty(key)) != null)
                 throw new IllegalArgumentException("Duplicate input for " + field);
             named |= !address;
@@ -39,9 +39,9 @@ public final class Main
      * @param results calculated amounts keyed by accounting name
      * @param named whether to retain symbolic keys in the output
      */
-    private static void print(Map<String, BigDecimal> results, boolean named)
+    private static void printAmounts(Map<String, BigDecimal> results, boolean named)
     {
-        results.forEach((k, v) -> System.out.println((named ? k : cell(k)) + "=" + v.toPlainString()));
+        results.forEach((k, v) -> System.out.println((named ? k : resolveCell(k)) + "=" + v.toPlainString()));
     }
 
     /**
@@ -50,11 +50,11 @@ public final class Main
      * @param values unmodified file properties
      * @param output destination for findings
      * @return zero for clean input, one for review, two for errors
-     * @see Validation#check
+     * @see ReturnValidation#validateReturn
      */
-    static int validate(Properties values, PrintStream output)
+    static int validateReturn(Properties values, PrintStream output)
     {
-        return validate(values, output, false);
+        return validateReturn(values, output, false);
     }
 
     /**
@@ -64,23 +64,23 @@ public final class Main
      * @param submission include officer, committee and certification checks
      * @return highest finding status
      */
-    static int validate(Properties values, PrintStream output, boolean submission)
+    static int validateReturn(Properties values, PrintStream output, boolean submission)
     {
         var copy = new Properties();
         copy.putAll(values);
         try
         {
-            normalize(copy);
+            normalizeInputs(copy);
         }
         catch (IllegalArgumentException e)
         {
-            output.println(Registers.row("ERROR", "Input", e.getMessage()));
+            output.println(AccountingRegisters.formatRow("ERROR", "Input", e.getMessage()));
             return 2;
         }
-        var findings = new ArrayList<>(Validation.check(copy::getProperty));
+        var findings = new ArrayList<>(ReturnValidation.validateReturn(copy::getProperty));
         if (submission && findings.stream().noneMatch(f -> f.field().equals("ReportingPeriod")))
         {
-            findings.addAll(Officers.read(copy::getProperty).findings());
+            findings.addAll(Officers.buildRoster(copy::getProperty).findings());
             output.println("Manual review required. Verify both signatures on all reports and confirm Kingdom filing instructions.");
         }
         if (findings.isEmpty())
@@ -91,8 +91,9 @@ public final class Main
         int status = 1;
         for (var finding : findings)
         {
-            output.println(Registers.row(finding.level(), finding.field(), finding.message()));
-            if (finding.level() == Validation.Level.ERROR)
+            output.println(
+                    AccountingRegisters.formatRow(finding.level(), finding.field(), finding.message()));
+            if (finding.level() == ReturnValidation.FindingLevel.ERROR)
                 status = 2;
         }
         return status;
@@ -105,31 +106,31 @@ public final class Main
      *
      * @param args command name followed by its address, dates or input file, as applicable
      * @throws IOException if a requested file or catalog cannot be read
-     * @see BankReport#read
-     * @see Schedules#reconcile
+     * @see BankReport#buildReport
+     * @see AccountingSchedules#reconcileStatements
      */
     public static void main(String[] args) throws IOException
     {
         String command = args.length == 0 ? "summary" : args[0];
         if (command.equals("names") && args.length == 1)
         {
-            bindings().forEach((name, address) -> System.out.println(name + "=" + address));
+            getBindings().forEach((name, address) -> System.out.println(name + "=" + address));
             return;
         }
         if (command.equals("ranges") && args.length == 1)
         {
-            ranges().forEach(System.out::println);
+            getRanges().forEach(System.out::println);
             return;
         }
         if (command.equals("range") && args.length == 2)
         {
-            for (String member : range(args[1]))
-                System.out.println(name(member) + "=" + member);
+            for (String member : resolveRange(args[1]))
+                System.out.println(resolveName(member) + "=" + member);
             return;
         }
         if (args.length == 2 && Set.of("lookup", "role", "family").contains(command) &&
             !args[1].contains("!"))
-            args[1] = cell(args[1]);
+            args[1] = resolveCell(args[1]);
         if (command.equals("bank") && args.length == 2)
         {
             var values = new Properties();
@@ -137,39 +138,44 @@ public final class Main
             {
                 values.load(reader);
             }
-            boolean named = normalize(values);
+            boolean named = normalizeInputs(values);
             var unused = new TreeSet<>(values.stringPropertyNames());
-            var report = BankReport.read(key ->
+            var report = BankReport.buildReport(key ->
             {
                 unused.remove(key);
                 return values.getProperty(key);
             });
             if (!unused.isEmpty())
                 throw new IllegalArgumentException("Unexpected bank inputs: " + unused);
-            print(report.cells(), named);
+            printAmounts(report.cells(), named);
             report.warnings().forEach(System.err::println);
             return;
         }
         if (command.equals("family") && args.length == 2)
         {
-            System.out.println(FormulaFamily.lookup(args[1]));
+            System.out.println(FormulaFamily.findFamily(args[1]));
             return;
         }
         if (command.equals("clearing") && args.length == 4)
         {
-            var decision = ClearingReview.review(args[1], args[2], java.time.LocalDate.parse(args[3]));
+            var decision = ClearingReview.reviewPayment(args[1], args[2], java.time.LocalDate.parse(args[3]));
             System.out.println(decision.status().map(Enum::name).orElse(decision.action().name()));
             return;
         }
         if (command.equals("role") && args.length == 2)
         {
-            System.out.println(Architecture.lookup(args[1]));
+            System.out.println(CellResponsibilitySpan.findSpan(args[1]).formatRole());
             return;
         }
-        boolean register = Set.of("transfers", "categories", "events", "property", "open-items", "transactions", "payments", "outstanding", "supplies", "inventory").contains(command);
-        boolean schedule = register || Set.of("submission", "officers", "validate", "report", "assets", "net-worth", "schedules", "reconcile").contains(command);
+        boolean register = Set.of("transfers", "categories", "events", "property", "open-items",
+                                  "transactions", "payments", "outstanding", "supplies", "inventory")
+                                   .contains(command);
+        boolean schedule = register || Set.of("submission", "officers", "validate", "report", "assets",
+                                              "net-worth", "schedules", "reconcile")
+                                               .contains(command);
         boolean consolidated = command.equals("consolidated");
-        if ((schedule || consolidated || command.equals("calculate") || command.equals("statements")) && args.length == 2)
+        if ((schedule || consolidated || command.equals("calculate") || command.equals("statements")) &&
+            args.length == 2)
         {
             var values = new Properties();
             try (var reader = Files.newBufferedReader(Path.of(args[1])))
@@ -178,34 +184,36 @@ public final class Main
             }
             if (command.equals("validate") || command.equals("submission"))
             {
-                int status = validate(values, System.out, command.equals("submission"));
+                int status = validateReturn(values, System.out, command.equals("submission"));
                 if (status != 0)
                     System.exit(status);
                 return;
             }
-            boolean named = normalize(values);
+            boolean named = normalizeInputs(values);
             if (command.equals("officers"))
             {
-                var officers = Officers.read(values::getProperty);
-                officers.headings().forEach((key, value) -> System.out.println(Registers.row(key, value)));
+                var officers = Officers.buildRoster(values::getProperty);
+                officers.headings().forEach(
+                        (key, value) -> System.out.println(AccountingRegisters.formatRow(key, value)));
                 officers.roster().forEach(System.out::println);
                 return;
             }
             if (register || consolidated)
             {
-                var registers = new Registers(new Schedules(values::getProperty));
+                var registers = new AccountingRegisters(new AccountingSchedules(values::getProperty));
                 var result = switch (command)
                 {
-                    case "transfers" -> new Schedules(values::getProperty).transferSchedules();
-                    case "categories" -> new Schedules(values::getProperty).categorySchedules();
-                    case "events" -> new Schedules(values::getProperty).eventSchedules();
-                    case "property" -> AssetReport.property(values::getProperty);
-                    case "open-items" -> AssetReport.openItems(values::getProperty);
-                    case "supplies" -> registers.supplies();
-                    case "inventory" -> AssetReport.inventoryRegister(values::getProperty);
-                    case "consolidated" -> ConsolidatedReport.render(values::getProperty);
-                    case "transactions" -> registers.transactions();
-                    default -> registers.payments(command.equals("outstanding"));
+                    case "transfers" -> new AccountingSchedules(values::getProperty).buildTransferSchedules();
+                    case "categories" ->
+                        new AccountingSchedules(values::getProperty).buildCategorySchedules();
+                    case "events" -> new AccountingSchedules(values::getProperty).buildEventSchedules();
+                    case "property" -> AssetReport.buildPropertySchedules(values::getProperty);
+                    case "open-items" -> AssetReport.buildOpenItemSchedules(values::getProperty);
+                    case "supplies" -> registers.buildSupplyRegister();
+                    case "inventory" -> AssetReport.buildInventoryRegister(values::getProperty);
+                    case "consolidated" -> ConsolidatedReport.buildReport(values::getProperty);
+                    case "transactions" -> registers.buildTransactionRegister();
+                    default -> registers.buildPaymentRegister(command.equals("outstanding"));
                 };
                 result.lines().forEach(System.out::println);
                 result.warnings().forEach(System.err::println);
@@ -223,18 +231,18 @@ public final class Main
                 {
                     case "report", "net-worth" ->
                     {
-                        var report = command.equals("report") ? Schedules.report(source)
-                                                              : AssetReport.netWorth(source);
+                        var report = command.equals("report") ? AccountingSchedules.buildReport(source)
+                                                              : AssetReport.calculateNetWorth(source);
                         report.warnings().forEach(System.err::println);
                         yield report.amounts();
                     }
-                    case "assets" -> AssetReport.calculate(source);
-                    case "reconcile" -> Schedules.reconcile(source);
-                    default -> Schedules.calculate(source);
+                    case "assets" -> AssetReport.calculateAssets(source);
+                    case "reconcile" -> AccountingSchedules.reconcileStatements(source);
+                    default -> AccountingSchedules.calculateSchedules(source);
                 };
                 if (!unused.isEmpty())
                     throw new IllegalArgumentException("Unexpected or inactive inputs: " + unused);
-                print(results, named);
+                printAmounts(results, named);
                 return;
             }
             java.util.function.Function<String, BigDecimal> read = key ->
@@ -244,7 +252,9 @@ public final class Main
                     throw new IllegalArgumentException("Missing input " + key);
                 return new BigDecimal(text.trim());
             };
-            print(command.equals("statements") ? Statements.calculate(read) : Rules.calculate(read), named);
+            printAmounts(command.equals("statements") ? FinancialStatements.calculateStatements(read)
+                                                      : StatementCalculations.calculateStatementTotals(read),
+                         named);
             return;
         }
         if (!Set.of("summary", "lookup", "errors").contains(command) ||
@@ -258,7 +268,7 @@ public final class Main
         var counts = new LinkedHashMap<String, Integer>();
         int total = 0, errors = 0;
         try (var reader = new BufferedReader(new InputStreamReader(
-                     Main.class.getResourceAsStream("/formulas.tsv"), StandardCharsets.UTF_8)))
+                     ExchequerCli.class.getResourceAsStream("/formulas.tsv"), StandardCharsets.UTF_8)))
         {
             String line;
             while ((line = reader.readLine()) != null)

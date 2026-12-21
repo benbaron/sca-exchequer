@@ -35,12 +35,12 @@ members for data entry. For instance, `LedgerIssueDate_1` and `LedgerIssueDate_2
 refer to consecutive transactions. The suffix starts at one even though the
 ledger starts at row nine.
 
-The Java API exposes `WorkbookNames.cell("ClosingCash")` for the address,
-`WorkbookNames.name("BalanceStmt!I15")` for the reverse mapping and
-`WorkbookNames.range("ClosingAssets")` for the ordered list of addresses.
+The Java API exposes `WorkbookNames.resolveCell("ClosingCash")` for the address,
+`WorkbookNames.resolveName("BalanceStmt!I15")` for the reverse mapping and
+`WorkbookNames.resolveRange("ClosingAssets")` for the ordered list of addresses.
 The calculation models read and return symbolic keys. For example,
 `result.get("NetIncome")` retrieves the amount directly. To sum a range, Java
-iterates `WorkbookNames.fields("ClosingAssets")`, whose members include
+iterates `WorkbookNames.getFields("ClosingAssets")`, whose members include
 `ClosingCash` and `ClosingReceivables`. Only workbook adapters and catalog tools
 need to translate those keys into coordinates. Diagnostics use symbolic names
 even when the input file uses coordinates.
@@ -50,6 +50,12 @@ the original catalog. For example, the reconciliation lookup still displays
 to Excel's Name Manager or rewrite the reference file.
 
 ## Java conventions
+
+Name classes for the records or calculations they own, such as `Officers`,
+`BankReconciliation` and `FinancialStatements`. Start methods with an action,
+such as `buildRoster`, `reconcileMonths` or `calculateNetWorth`. Use a predicate
+for a boolean check. Keep generated record accessors aligned with their data
+components. See the [Java naming guide](docs/JAVA-NAMES.md) for renamed entry points.
 
 Use Allman braces in production and test code, including block lambdas.
 Keep template bindings in `WorkbookNames` and use accounting names in calculations.
@@ -73,7 +79,7 @@ java -jar target/sca-exchequer-0.7.0.jar schedules examples/schedules.txt
 
 The JAR runs with Java alone. The catalog holds 736,705 expanded formula texts from 19 sheets. Notes is the twentieth sheet and contains no formulas. The errors command lists seven explicit broken references. It does not evaluate formulas or detect propagated errors.
 
-Rules implements 17 statement outputs and the Ledger U statement month helper. Calculation reads decimal line inputs in Java properties format. Supply every key in the synthetic example, including separate opening, closing and change figures and the expense subtotal. The example produces 35 net income and zero difference. The program does not yet calculate the intermediate lines from transactions or verify the supplied change column independently.
+StatementCalculations computes statement totals and determines the ledger statement month. Calculation reads decimal line inputs in Java properties format. Supply every key in the synthetic example, including separate opening, closing and change figures and the expense subtotal. The example produces 35 net income and zero difference. Use the report command to derive the intermediate lines from transactions.
 
 ## Private verification
 
@@ -81,7 +87,7 @@ Rules implements 17 statement outputs and the Ledger U statement month helper. C
 mvn test -DargLine=-Xmx5g -Dworkbook="/absolute/path/to/reference.xlsx"
 ```
 
-Without this option the private test skips. It compares 8,134 calculated outputs with stored numeric caches. This checks translation, not accounting correctness. Apache POI and the original Exchequer extraction utility live in test scope. Keep real workbooks and input files outside the project. The packaged catalog contains expressions only, including their original formula literals. Read it as text.
+Without this option the private test skips. It compares 8,134 calculated outputs with stored numeric caches. This checks translation, not accounting correctness. Apache POI and the WorkbookReferenceExporter utility live in test scope. Keep real workbooks and input files outside the project. The packaged catalog contains expressions only, including their original formula literals. Read it as text.
 
 ## Expanded statement calculations (0.2.0)
 

@@ -7,8 +7,8 @@ import java.time.YearMonth;
 import java.util.*;
 import java.util.function.Function;
 
-import static org.sca.exchequer.Validation.Level.ERROR;
-import static org.sca.exchequer.Validation.Level.REVIEW;
+import static org.sca.exchequer.ReturnValidation.FindingLevel.ERROR;
+import static org.sca.exchequer.ReturnValidation.FindingLevel.REVIEW;
 
 /** Branch identity and officer records shared by the roster and submission review. */
 final class Officers
@@ -20,10 +20,10 @@ final class Officers
     private static final List<String> IDENTITY = List.of("LegalName", "SocietyName", "Membership", "Expiry");
     private static final List<String> CONTACT = List.of("Address", "City", "Region", "PostalCode", "Country",
             "Phone", "PersonalEmail", "OfficeEmail");
-    private static final Map<String, String> ENTITIES = entities();
-    private final Schedules input;
+    private static final Map<String, String> ENTITIES = loadEntities();
+    private final AccountingSchedules input;
     private final LocalDate cutoff;
-    private final Set<Validation.Finding> findings = new LinkedHashSet<>();
+    private final Set<ReturnValidation.ValidationFinding> findings = new LinkedHashSet<>();
     private final List<String> lines = new ArrayList<>();
     private final Map<String, String> derived = new LinkedHashMap<>();
 
@@ -33,7 +33,7 @@ final class Officers
      */
     private Officers(Function<String, String> source)
     {
-        input = new Schedules(source);
+        input = new AccountingSchedules(source);
         cutoff = YearMonth.of(input.year, input.quarter * 3).atEndOfMonth();
     }
 
@@ -41,11 +41,12 @@ final class Officers
      * Resolves the template's location lookup with ordinary or nonbreaking spaces.
      * @return case-insensitive reporting entity names by location
      */
-    private static Map<String, String> entities()
+    private static Map<String, String> loadEntities()
     {
         var result = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
         try (var reader = new BufferedReader(new InputStreamReader(
-                Objects.requireNonNull(Officers.class.getResourceAsStream("/entities.tsv")), StandardCharsets.UTF_8)))
+                     Objects.requireNonNull(Officers.class.getResourceAsStream("/entities.tsv")),
+                     StandardCharsets.UTF_8)))
         {
             String line;
             while ((line = reader.readLine()) != null)
@@ -67,7 +68,8 @@ final class Officers
      * @param roster tab-separated officer and committee records
      * @param findings field-level checks, excluding actual signature and contact values
      */
-    record Result(Map<String, String> headings, List<String> roster, List<Validation.Finding> findings)
+    record OfficerRoster(Map<String, String> headings, List<String> roster,
+                         List<ReturnValidation.ValidationFinding> findings)
     {
     }
 
@@ -76,14 +78,14 @@ final class Officers
      * @param source named branch and personnel fields
      * @return roster, derived captions and review findings
      */
-    static Result read(Function<String, String> source)
+    static OfficerRoster buildRoster(Function<String, String> source)
     {
         var report = new Officers(source);
-        report.branch();
-        report.people();
-        report.certification("Exchequer");
-        report.certification("Seneschal");
-        return new Result(Collections.unmodifiableMap(report.derived), List.copyOf(report.lines),
+        report.validateBranch();
+        report.collectOfficers();
+        report.validateCertification("Exchequer");
+        report.validateCertification("Seneschal");
+        return new OfficerRoster(Collections.unmodifiableMap(report.derived), List.copyOf(report.lines),
                           List.copyOf(report.findings));
     }
 
@@ -92,10 +94,10 @@ final class Officers
      * @param key source field
      * @param level consequence of a missing entry
      */
-    private void require(String key, Validation.Level level)
+    private void requireField(String key, ReturnValidation.FindingLevel level)
     {
-        if (input.text(key).isBlank())
-            findings.add(new Validation.Finding(level, key, "Missing entry"));
+        if (input.readText(key).isBlank())
+            findings.add(new ReturnValidation.ValidationFinding(level, key, "Missing entry"));
     }
 
     /**
@@ -103,65 +105,72 @@ final class Officers
      * @param key date field
      * @return date or null when absent or invalid
      */
-    private LocalDate date(String key)
+    private LocalDate readDate(String key)
     {
         try
         {
-            return input.checkedDate(key);
+            return input.readDate(key);
         }
         catch (IllegalArgumentException e)
         {
-            findings.add(new Validation.Finding(ERROR, key, "Expected a valid date"));
+            findings.add(new ReturnValidation.ValidationFinding(ERROR, key, "Expected a valid date"));
             return null;
         }
     }
 
     /** Derives the shared statement headers and checks the committee policy selection. */
-    private void branch()
+    private void validateBranch()
     {
-        for (String key : List.of("BranchType", "BranchKingdom", "BranchLocation", "BranchName", "BranchCurrency",
-                                  "CommitteeSetup"))
-            require(key, ERROR);
-        String location = input.text("BranchLocation").replace('\u00a0', ' ').strip();
+        for (String key : List.of("BranchType", "BranchKingdom", "BranchLocation", "BranchName",
+                                  "BranchCurrency", "CommitteeSetup"))
+            requireField(key, ERROR);
+        String location = input.readText("BranchLocation").replace('\u00a0', ' ').strip();
         String entity = ENTITIES.get(location);
         if (!location.isEmpty() && entity == null)
-            findings.add(new Validation.Finding(ERROR, "BranchLocation", "Unknown reporting location"));
+            findings.add(new ReturnValidation.ValidationFinding(ERROR, "BranchLocation",
+                                                                "Unknown reporting location"));
         derived.put("ReportingEntity", Objects.requireNonNullElse(entity, ""));
-        derived.put("BranchHeading", "The " + input.text("BranchType") + " of " + input.text("BranchName"));
+        derived.put("BranchHeading",
+                    "The " + input.readText("BranchType") + " of " + input.readText("BranchName"));
         derived.put("OfficerHeading", input.year + " Q" + input.quarter + " EXCHEQUER & DEPUTY EXCHEQUERS");
-        derived.put("CommitteeHeading", "FINANCIAL COMMITTEE MEMBERSHIP AS OF Q" + input.quarter + ", " + input.year);
-        String setup = input.text("CommitteeSetup");
+        derived.put("CommitteeHeading",
+                    "FINANCIAL COMMITTEE MEMBERSHIP AS OF Q" + input.quarter + ", " + input.year);
+        String setup = input.readText("CommitteeSetup");
         if (!setup.isBlank() && !setup.equalsIgnoreCase("Open") && !setup.equalsIgnoreCase("Listed")
                 && !setup.equalsIgnoreCase(OPEN) && !setup.equalsIgnoreCase(LISTED))
-            findings.add(new Validation.Finding(REVIEW, "CommitteeSetup", "Confirm the branch financial policy"));
+            findings.add(new ReturnValidation.ValidationFinding(REVIEW, "CommitteeSetup",
+                                                                "Confirm the branch financial policy"));
     }
 
     /** Includes all entered slots even when earlier optional slots are empty. */
-    private void people()
+    private void collectOfficers()
     {
-        lines.add(Registers.row("BranchKingdom", input.text("BranchKingdom")));
-        lines.add(Registers.row("BranchCurrency", input.text("BranchCurrency")));
-        lines.add(Registers.row("CommitteeSetup", input.text("CommitteeSetup")));
-        lines.add(Registers.row("Group", "Title", "LegalName", "SocietyName", "Membership", "Expiry",
-                "Address", "City", "Region", "PostalCode", "Country", "Phone", "PersonalEmail", "OfficeEmail"));
-        person("Exchequer", true, false);
+        lines.add(AccountingRegisters.formatRow("BranchKingdom", input.readText("BranchKingdom")));
+        lines.add(AccountingRegisters.formatRow("BranchCurrency", input.readText("BranchCurrency")));
+        lines.add(AccountingRegisters.formatRow("CommitteeSetup", input.readText("CommitteeSetup")));
+        lines.add(AccountingRegisters.formatRow("Group", "Title", "LegalName", "SocietyName", "Membership",
+                                                "Expiry", "Address", "City", "Region", "PostalCode",
+                                                "Country", "Phone", "PersonalEmail", "OfficeEmail"));
+        validateOfficer("Exchequer", true, false);
         for (int i = 1; i <= 3; i++)
-            person("Deputy" + i, true, true);
-        person("Seneschal", false, false);
+            validateOfficer("Deputy" + i, true, true);
+        validateOfficer("Seneschal", false, false);
         for (String field : IDENTITY)
         {
             String name = field.equals("LegalName") ? "Name" : field;
-            derived.put("CommitteeExchequer" + name, input.text("Exchequer" + field));
+            derived.put("CommitteeExchequer" + name, input.readText("Exchequer" + field));
         }
-        lines.add(Registers.row("Committee", "Exchequer", derived.get("CommitteeExchequerName"),
+        lines.add(AccountingRegisters.formatRow(
+                "Committee", "Exchequer", derived.get("CommitteeExchequerName"),
                 derived.get("CommitteeExchequerSocietyName"), derived.get("CommitteeExchequerMembership"),
-                date("ExchequerExpiry"), "", "", "", "", "", "", "", ""));
+                readDate("ExchequerExpiry"), "", "", "", "", "", "", "", ""));
         boolean listed = false;
         for (int i = 1; i <= 18; i++)
-            listed |= person("CommitteeMember" + i, false, true);
-        String setup = input.text("CommitteeSetup");
+            listed |= validateOfficer("CommitteeMember" + i, false, true);
+        String setup = input.readText("CommitteeSetup");
         if (!listed && (setup.equalsIgnoreCase("Listed") || setup.equalsIgnoreCase(LISTED)))
-            findings.add(new Validation.Finding(REVIEW, "CommitteeSetup", "Confirm the list of additional officers"));
+            findings.add(new ReturnValidation.ValidationFinding(REVIEW, "CommitteeSetup",
+                                                                "Confirm the list of additional officers"));
     }
 
     /**
@@ -171,34 +180,36 @@ final class Officers
      * @param optional skip a completely blank slot
      * @return true for a populated or mandatory role
      */
-    private boolean person(String prefix, boolean contact, boolean optional)
+    private boolean validateOfficer(String prefix, boolean contact, boolean optional)
     {
         var fields = new ArrayList<>(IDENTITY);
         if (contact)
             fields.addAll(CONTACT);
-        String title = optional ? input.text(prefix + "Title") : prefix;
-        if (optional && title.isBlank() && fields.stream().allMatch(f -> input.text(prefix + f).isBlank()))
+        String title = optional ? input.readText(prefix + "Title") : prefix;
+        if (optional && title.isBlank() &&
+            fields.stream().allMatch(f -> input.readText(prefix + f).isBlank()))
             return false;
         if (optional)
-            require(prefix + "Title", REVIEW);
-        require(prefix + "LegalName", ERROR);
-        require(prefix + "Membership", REVIEW);
-        require(prefix + "Expiry", REVIEW);
+            requireField(prefix + "Title", REVIEW);
+        requireField(prefix + "LegalName", ERROR);
+        requireField(prefix + "Membership", REVIEW);
+        requireField(prefix + "Expiry", REVIEW);
         if (contact)
-            require(prefix + "OfficeEmail", REVIEW);
-        var expiry = date(prefix + "Expiry");
+            requireField(prefix + "OfficeEmail", REVIEW);
+        var expiry = readDate(prefix + "Expiry");
         if (expiry != null && expiry.isBefore(cutoff))
-            findings.add(new Validation.Finding(REVIEW, prefix + "Expiry", "Membership expires before quarter end"));
+            findings.add(new ReturnValidation.ValidationFinding(REVIEW, prefix + "Expiry",
+                                                                "Membership expires before quarter end"));
         var row = new ArrayList<Object>();
         row.add(contact ? "Exchequers" : "Committee");
         row.add(title);
-        row.add(input.text(prefix + "LegalName"));
-        row.add(input.text(prefix + "SocietyName"));
-        row.add(input.text(prefix + "Membership"));
+        row.add(input.readText(prefix + "LegalName"));
+        row.add(input.readText(prefix + "SocietyName"));
+        row.add(input.readText(prefix + "Membership"));
         row.add(expiry);
         for (String key : CONTACT)
-            row.add(contact ? input.text(prefix + key) : "");
-        lines.add(Registers.row(row.toArray()));
+            row.add(contact ? input.readText(prefix + key) : "");
+        lines.add(AccountingRegisters.formatRow(row.toArray()));
         return true;
     }
 
@@ -206,16 +217,17 @@ final class Officers
      * Checks for recorded evidence only. Signature authenticity requires human review.
      * @param role signing office
      */
-    private void certification(String role)
+    private void validateCertification(String role)
     {
         String name = role.equals("Exchequer") ? derived.get("CommitteeExchequerName")
-                : input.text("SeneschalLegalName");
+                : input.readText("SeneschalLegalName");
         derived.put(role + "Caption", role + ": " + name);
-        require(role + "Signature", ERROR);
+        requireField(role + "Signature", ERROR);
         String key = role + "SignedDate";
-        require(key, ERROR);
-        var signed = date(key);
+        requireField(key, ERROR);
+        var signed = readDate(key);
         if (signed != null && signed.isBefore(cutoff))
-            findings.add(new Validation.Finding(REVIEW, key, "Signature predates quarter end"));
+            findings.add(
+                    new ReturnValidation.ValidationFinding(REVIEW, key, "Signature predates quarter end"));
     }
 }

@@ -8,13 +8,13 @@ import java.util.Optional;
 /** Read-only decision for an ordinary bank payment. No posting or matching side effects. */
 final class ClearingReview
 {
-    enum Status
+    enum ClearingStatus
     {
         OUTSIDE_PERIOD,
         OUTSTANDING,
         CLEARED
     }
-    enum Action
+    enum ReviewAction
     {
         CORRECT_ISSUE_DATE,
         CORRECT_STATEMENT_DATE,
@@ -26,7 +26,7 @@ final class ClearingReview
      * @param action next action for the caller
      * @param status payment status when the dates are valid
      */
-    record Decision(Action action, Optional<Status> status)
+    record ReviewDecision(ReviewAction action, Optional<ClearingStatus> status)
     {
     }
 
@@ -62,11 +62,12 @@ final class ClearingReview
          * @param cutoff last calendar day included in the report
          * @return payment status as of the cutoff
          */
-        Status at(LocalDate cutoff)
+        ClearingStatus determineStatusAt(LocalDate cutoff)
         {
             if (issued.isAfter(cutoff))
-                return Status.OUTSIDE_PERIOD;
-            return cleared.filter(d -> !d.isAfter(cutoff)).isPresent() ? Status.CLEARED : Status.OUTSTANDING;
+                return ClearingStatus.OUTSIDE_PERIOD;
+            return cleared.filter(d -> !d.isAfter(cutoff)).isPresent() ? ClearingStatus.CLEARED
+                                                                       : ClearingStatus.OUTSTANDING;
         }
     }
 
@@ -78,9 +79,9 @@ final class ClearingReview
      * @param statement ISO statement date or the empty string for a pending payment
      * @param cutoff last calendar day included in the report
      * @return correction action or a decision carrying the payment status
-     * @see Payment#at
+     * @see Payment#determineStatusAt
      */
-    static Decision review(String issued, String statement, LocalDate cutoff)
+    static ReviewDecision reviewPayment(String issued, String statement, LocalDate cutoff)
     {
         LocalDate date;
         try
@@ -89,17 +90,18 @@ final class ClearingReview
         }
         catch (DateTimeParseException e)
         {
-            return new Decision(Action.CORRECT_ISSUE_DATE, Optional.empty());
+            return new ReviewDecision(ReviewAction.CORRECT_ISSUE_DATE, Optional.empty());
         }
         try
         {
             var cleared = statement.isEmpty() ? Optional.<LocalDate>empty()
                                               : Optional.of(LocalDate.parse(statement));
-            return new Decision(Action.SHOW_STATUS, Optional.of(new Payment(date, cleared).at(cutoff)));
+            return new ReviewDecision(ReviewAction.SHOW_STATUS,
+                                      Optional.of(new Payment(date, cleared).determineStatusAt(cutoff)));
         }
         catch (DateTimeParseException | IllegalArgumentException e)
         {
-            return new Decision(Action.CORRECT_STATEMENT_DATE, Optional.empty());
+            return new ReviewDecision(ReviewAction.CORRECT_STATEMENT_DATE, Optional.empty());
         }
     }
 }
