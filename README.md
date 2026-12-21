@@ -186,6 +186,10 @@ and closes at 163. Check standard error for linked tax split warnings.
 
 Run `java -jar target/sca-exchequer-0.7.0.jar open-items examples/open-items.txt` to trace six closing balances to opening items and ledger settlements. See the [schedule guide](docs/OPEN-ITEMS.md).
 
+## Consolidated financial report
+
+Run `java -jar target/sca-exchequer-0.7.0.jar consolidated examples/consolidated.txt` to see the branch summary, both reconciliation differences and review findings. The [calculation map](docs/CONSOLIDATED.md) traces the results back to source records.
+
 ## Income and expense reconciliation
 
 Run `java -jar target/sca-exchequer-0.7.0.jar report examples/report.txt`.

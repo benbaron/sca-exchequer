@@ -57,6 +57,17 @@ final class Validation
      */
     static List<Finding> check(Function<String, String> source)
     {
+        return check(source, () -> Schedules.report(source));
+    }
+
+    /**
+     * Reuses an existing report when validating the consolidated view.
+     * @param source named inputs for the same reporting period
+     * @param report calculated statement supplier, evaluated inside the report check
+     * @return source errors and calculation warnings in check order
+     */
+    static List<Finding> check(Function<String, String> source, Supplier<AssetReport.Balance> report)
+    {
         Validation audit;
         try
         {
@@ -78,7 +89,7 @@ final class Validation
         audit.run("OpenItems", () -> AssetReport.openItems(source).warnings());
         audit.run("Inventory", () -> AssetReport.inventoryRegister(source).warnings());
         audit.run("Supplies", () -> new Registers(audit.input).supplies().warnings());
-        if (!audit.run("Report", () -> Schedules.report(source).warnings()))
+        if (!audit.run("Report", () -> report.get().warnings()))
             audit.run("Bank", () -> BankReport.read(source).warnings());
         return List.copyOf(audit.findings);
     }

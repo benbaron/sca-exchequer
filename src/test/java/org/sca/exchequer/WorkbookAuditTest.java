@@ -43,80 +43,13 @@ class WorkbookAuditTest
         assertEquals(sheets, reviewed);
     }
 
-    /**
-     * Projects a detail range from the statements and returns its signed subtotal.
-     * @param read statement value reader
-     * @param result consolidated lines
-     * @param group symbolic range in presentation order
-     * @return sum after deducting separately presented sales costs
-     */
-    private static BigDecimal detail(Function<String, BigDecimal> read, Map<String, BigDecimal> result,
-                                     String group)
-    {
-        var total = ZERO;
-        for (String field : fields(group))
-        {
-            var value = read.apply(field);
-            if (field.equals("IncomeInventorySalesCost") || field.equals("IncomeAdvertisingCost"))
-                value = value.negate();
-            result.put("Consolidated" + field, value);
-            total = total.add(value);
-        }
-        return total;
-    }
-
-    /**
-     * Rebuilds the consolidation directly from statement detail. The summary
-     * subtracts the two period positions before rounding the final difference.
-     * @param read source of balance and income detail, excluding calculated totals
-     * @return named numeric projection for comparison with workbook caches
-     */
-    static Map<String, BigDecimal> consolidate(Function<String, BigDecimal> read)
-    {
-        var result = new LinkedHashMap<String, BigDecimal>();
-        for (String period : List.of("Opening", "Closing"))
-        {
-            var assets = detail(read, result, period + "Assets");
-            var liabilities = detail(read, result, period + "Liabilities");
-            result.put("Consolidated" + period + "TotalAssets", assets);
-            result.put("Consolidated" + period + "TotalLiabilities", liabilities);
-            result.put("Consolidated" + period + "NetWorth", assets.subtract(liabilities));
-        }
-        var change = result.get("ConsolidatedClosingNetWorth").subtract(result.get("ConsolidatedOpeningNetWorth"));
-        var revenue = detail(read, result, "ConsolidatedRevenueLines");
-        var expenses = ZERO;
-        for (String function : functions())
-        {
-            var amount = detail(read, result, function + "ExpenseLines");
-            result.put("Consolidated" + function + "ExpenseTotal", amount);
-            expenses = expenses.add(amount);
-        }
-        result.put("ConsolidatedOperatingExpenses", expenses);
-        for (String field : fields("ExpenseLines"))
-        {
-            if (field.equals("OperatingExpenses"))
-                continue;
-            var amount = read.apply(field);
-            result.put("Consolidated" + field, amount);
-            expenses = expenses.add(amount);
-        }
-        var income = revenue.subtract(expenses);
-        result.put("ConsolidatedGrossIncome", revenue);
-        result.put("ConsolidatedTotalExpenses", expenses);
-        result.put("ConsolidatedNetIncome", income);
-        result.put("ConsolidatedChangeNetWorth", change);
-        result.put("ConsolidatedReportedIncome", income);
-        result.put("ConsolidatedDifference", Rules.round(change.subtract(income)));
-        return result;
-    }
-
     /** Two sub-cent changes can survive consolidation even when each line rounds to zero. */
     @Test void independentRounding()
     {
         var input = Map.of("ClosingCash", new BigDecimal("0.004"),
                            "ClosingOtherAssets", new BigDecimal("0.004"));
         Function<String, BigDecimal> read = key -> input.getOrDefault(key, ZERO);
-        assertEquals(new BigDecimal("0.01"), consolidate(read).get("ConsolidatedDifference"));
+        assertEquals(new BigDecimal("0.01"), ConsolidatedReport.consolidate(read).get("ConsolidatedDifference"));
         assertEquals(new BigDecimal("0.00"), Rules.calculate(read).get("ReconciliationDifference"));
     }
 
@@ -127,7 +60,7 @@ class WorkbookAuditTest
                            "IncomeAdvertising", BigDecimal.valueOf(9),
                            "IncomeInventorySalesGross", BigDecimal.valueOf(5), "IncomeInventorySalesCost", BigDecimal.valueOf(2),
                            "ActivityExpenseSupplies", BigDecimal.valueOf(2), "Donations", BigDecimal.ONE);
-        var actual = consolidate(key -> input.getOrDefault(key, ZERO));
+        var actual = ConsolidatedReport.consolidate(key -> input.getOrDefault(key, ZERO));
         assertEquals(BigDecimal.valueOf(9), actual.get("ConsolidatedNetIncome"));
         assertEquals(BigDecimal.valueOf(2).negate(), actual.get("ConsolidatedIncomeInventorySalesCost"));
         actual.keySet().forEach(WorkbookNames::cell);
@@ -145,7 +78,7 @@ class WorkbookAuditTest
             properties.load(reader);
         }
         var amounts = Schedules.report(properties::getProperty).amounts();
-        var consolidated = consolidate(field -> Objects.requireNonNull(amounts.get(field), field));
+        var consolidated = ConsolidatedReport.consolidate(field -> Objects.requireNonNull(amounts.get(field), field));
         assertEquals(0, consolidated.get("ConsolidatedNetIncome").compareTo(BigDecimal.valueOf(-29)));
         assertEquals(0, consolidated.get("ConsolidatedChangeNetWorth").compareTo(BigDecimal.valueOf(-29)));
         assertEquals(0, consolidated.get("ConsolidatedDifference").signum());

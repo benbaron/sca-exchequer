@@ -365,10 +365,13 @@ public final class WorkbookNames
         rows("BalanceStmt!I", 40, "", "ExchequerSignedDate SeneschalSignedDate");
     }
 
-    /** Binds the consolidated financial lines for the independent statement audit. */
+    /** Binds the consolidated financial lines and book review metadata. */
     private static void consolidation()
     {
         String column = "WorkbookSummary!C";
+        bind("LastBookReviewDate", column + 2);
+        bind("WorkbookReportStatus", column + 3);
+        bind("NegativeReportFiled", column + 5);
         for (int n = 0; n < 2; n++)
         {
             String prefix = "Consolidated" + PERIODS.get(n);

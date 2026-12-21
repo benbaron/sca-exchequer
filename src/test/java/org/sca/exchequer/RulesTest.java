@@ -93,7 +93,7 @@ public class RulesTest
                 else
                     check(value.equals(source.apply(field)), field);
             });
-            WorkbookAuditTest.consolidate(field ->
+            ConsolidatedReport.consolidate(field ->
             {
                 String raw = source.apply(field);
                 return raw == null || raw.isBlank() ? BigDecimal.ZERO : new BigDecimal(raw);
