@@ -17,6 +17,19 @@ final class Schedules
     final int year, quarter;
 
     /**
+     * Reuses signed splits and recognition flags without requiring bank balances.
+     * @return compact fundraising and event rows with their control totals
+     * @see BudgetReport#events
+     */
+    Registers.Result eventSchedules()
+    {
+        ledger();
+        var warnings = new ArrayList<String>();
+        var sources = BudgetReport.events(this, out, warnings);
+        return EventSchedules.render(this, out, sources, warnings);
+    }
+
+    /**
      * Binds the sparse input reader to a validated reporting year and quarter.
      *
      * @param input sparse source-cell reader keyed by accounting field name
