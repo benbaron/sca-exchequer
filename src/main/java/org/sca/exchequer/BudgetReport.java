@@ -122,7 +122,9 @@ final class BudgetReport
         calculatedAmounts.put(
                 "BudgetNetActualLessPlan",
                 calculatedAmounts.get("BudgetNetActual").subtract(calculatedAmounts.get("BudgetNetPlan")));
-        groupEventTransactions(source, calculatedAmounts, warnings);
+        var eventActivity = groupEventTransactions(source, calculatedAmounts);
+        calculatedAmounts.putAll(eventActivity.amounts());
+        warnings.addAll(eventActivity.warnings());
         var unassigned = receipts.getOrDefault("", ZERO).subtract(spending.getOrDefault("", ZERO));
         calculatedAmounts.put("BudgetUnassigned", unassigned);
         reconcileBudget(calculatedAmounts, warnings);
@@ -189,19 +191,28 @@ final class BudgetReport
     }
 
     /**
+     * Event results shared by the budget and event schedules.
+     * @param amounts totals by event, channel and metric
+     * @param sources contributing split names by channel net
+     * @param warnings unresolved merchants in ledger order
+     */
+    record EventActivity(Map<String, BigDecimal> amounts, Map<String, String> sources, List<String> warnings)
+    {
+    }
+
+    /**
      * Groups event receipts, fees and refunds by event and payment channel.
      * The event register checks recognition timing only for receipts and does
      * not apply the budget's quarter or reversal filters to these amounts.
      *
      * @param source ledger labels and event names
-     * @param calculatedAmounts signed splits and destination for event totals
-     * @param warnings unresolved payment channels
-     * @return contributing split names by event and channel net
+     * @param ledger signed splits and recognition flags
+     * @return event activity calculated independently of the input ledger
      */
-    static Map<String, StringJoiner> groupEventTransactions(AccountingSchedules source,
-                                                            Map<String, BigDecimal> calculatedAmounts,
-                                                            List<String> warnings)
+    static EventActivity groupEventTransactions(AccountingSchedules source, Map<String, BigDecimal> ledger)
     {
+        var eventAmounts = new LinkedHashMap<String, BigDecimal>();
+        var warnings = new ArrayList<String>();
         var sources = new LinkedHashMap<String, StringJoiner>();
         var events = new TreeMap<String, Integer>(String.CASE_INSENSITIVE_ORDER);
         var merchants = new TreeMap<String, Integer>(String.CASE_INSENSITIVE_ORDER);
@@ -232,12 +243,12 @@ final class BudgetReport
                 warnings.add("Unknown " + cardMerchantField);
             String channel = merchant == null ? "Unassigned" : "Channel" + merchant;
             boolean recognizedNow =
-                    calculatedAmounts.get(getFields("LedgerCurrentRecognition").get(transactionIndex))
+                    ledger.get(getFields("LedgerCurrentRecognition").get(transactionIndex))
                             .signum() != 0;
             for (int splitNumber = 1; splitNumber <= 4; splitNumber++)
             {
                 String split = "Split" + splitNumber;
-                var amount = calculatedAmounts.get(getFields(split + "Signed").get(transactionIndex));
+                var amount = ledger.get(getFields(split + "Signed").get(transactionIndex));
                 if (amount.signum() == 0)
                     continue;
                 String expense = getFields(split + "Expense").get(transactionIndex);
@@ -252,15 +263,19 @@ final class BudgetReport
                     metric = "Refunds";
                 else
                     continue;
-                sources.computeIfAbsent("Event" + channel + "Net_" + event, ignored -> new StringJoiner(", "))
-                        .add(getFields(split + "Amount").get(transactionIndex));
+                String channelNet = "Event" + channel + "Net_" + event;
+                var contributingSplits = sources.computeIfAbsent(channelNet, ignored -> new StringJoiner(", "));
+                contributingSplits.add(getFields(split + "Amount").get(transactionIndex));
                 for (String prefix : List.of("Event", "Event" + channel))
                 {
-                    calculatedAmounts.merge(prefix + metric + "_" + event, amount, BigDecimal::add);
-                    calculatedAmounts.merge(prefix + "Net_" + event, amount, BigDecimal::add);
+                    eventAmounts.merge(prefix + metric + "_" + event, amount, BigDecimal::add);
+                    eventAmounts.merge(prefix + "Net_" + event, amount, BigDecimal::add);
                 }
             }
         }
-        return sources;
+        var sourceNames = new LinkedHashMap<String, String>();
+        sources.forEach((channelNet, splits) -> sourceNames.put(channelNet, splits.toString()));
+        return new EventActivity(Collections.unmodifiableMap(eventAmounts), Map.copyOf(sourceNames),
+                                 List.copyOf(warnings));
     }
 }

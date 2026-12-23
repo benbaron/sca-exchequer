@@ -12,14 +12,22 @@ import java.util.*;
 public final class ExchequerCli
 {
     /**
+     * Determines the output naming convention before input aliases are resolved.
+     * @param values original input properties
+     * @return true if any input uses a symbolic name
+     */
+    static boolean usesSymbolicNames(Properties values)
+    {
+        return values.stringPropertyNames().stream().anyMatch(fieldName -> !fieldName.contains("!"));
+    }
+
+    /**
      * Resolves named inputs once and rejects aliases that would overwrite the same amount.
      * @param values properties to normalize to symbolic keys
-     * @return whether results should use purpose names
      * @throws IllegalArgumentException if two keys identify one field or a name is unknown
      */
-    static boolean normalizeInputs(Properties values)
+    static void normalizeInputs(Properties values)
     {
-        boolean useSymbolicNames = false;
         var normalized = new Properties();
         for (String fieldName : values.stringPropertyNames())
         {
@@ -27,11 +35,9 @@ public final class ExchequerCli
             String field = address ? resolveName(fieldName) : resolveName(resolveCell(fieldName));
             if (normalized.putIfAbsent(field, values.getProperty(fieldName)) != null)
                 throw new IllegalArgumentException("Duplicate input for " + field);
-            useSymbolicNames |= !address;
         }
         values.clear();
         values.putAll(normalized);
-        return useSymbolicNames;
     }
 
     /**
@@ -141,7 +147,8 @@ public final class ExchequerCli
             {
                 values.load(reader);
             }
-            boolean useSymbolicNames = normalizeInputs(values);
+            boolean useSymbolicNames = usesSymbolicNames(values);
+            normalizeInputs(values);
             var unused = new TreeSet<>(values.stringPropertyNames());
             var report = BankReport.buildReport(fieldName ->
             {
@@ -192,7 +199,8 @@ public final class ExchequerCli
                     System.exit(status);
                 return;
             }
-            boolean useSymbolicNames = normalizeInputs(values);
+            boolean useSymbolicNames = usesSymbolicNames(values);
+            normalizeInputs(values);
             if (command.equals("officers"))
             {
                 var officers = Officers.buildRoster(values::getProperty);

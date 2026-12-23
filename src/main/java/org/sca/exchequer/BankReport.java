@@ -14,15 +14,58 @@ final class BankReport
     private final Function<String, String> source;
     private final int reportingYear, lastReportingMonth;
     private final Map<String, BankAccount> accounts = new LinkedHashMap<>();
-    /**
-     * Movements grouped by the original account position.
-     *
-     * @param index zero-based slot, with nine reserved for undeposited funds
-     * @param opening items carried into the year
-     * @param movements current bank movements
-     */
-    private record BankAccount(int index, List<BankEntry> opening, List<BankEntry> movements)
+
+    /** Owns the opening entries and ledger movements for one reconciliation. */
+    private static final class BankAccount
     {
+        private final int accountIndex;
+        private final List<BankEntry> openingEntries = new ArrayList<>();
+        private final List<BankEntry> ledgerMovements = new ArrayList<>();
+
+        /**
+         * Creates an empty account.
+         * @param accountIndex zero-based slot, with nine reserved for undeposited funds
+         */
+        private BankAccount(int accountIndex)
+        {
+            this.accountIndex = accountIndex;
+        }
+
+        /**
+         * Carries an unresolved prior-year item into the account.
+         * @param openingEntry outstanding item
+         */
+        private void addOpeningEntry(BankEntry openingEntry)
+        {
+            openingEntries.add(openingEntry);
+        }
+
+        /**
+         * Posts a current-year movement to the account.
+         * @param ledgerMovement signed transaction with its settlement dates
+         */
+        private void addLedgerMovement(BankEntry ledgerMovement)
+        {
+            ledgerMovements.add(ledgerMovement);
+        }
+
+        /**
+         * Provides opening items for reconciliation.
+         * @return read-only view in input order
+         */
+        private List<BankEntry> getOpeningEntries()
+        {
+            return Collections.unmodifiableList(openingEntries);
+        }
+
+        /**
+         * Provides current transactions for reconciliation.
+         * @return read-only view in ledger order
+         */
+        private List<BankEntry> getLedgerMovements()
+        {
+            return Collections.unmodifiableList(ledgerMovements);
+        }
     }
 
     /**
@@ -110,10 +153,11 @@ final class BankReport
      */
     private BankAccount resolveAccount(String fieldName)
     {
-        var result = accounts.get(readText(fieldName).strip().toLowerCase(Locale.ROOT));
-        if (result == null)
+        String accountName = readText(fieldName).strip().toLowerCase(Locale.ROOT);
+        BankAccount bankAccount = accounts.get(accountName);
+        if (bankAccount == null)
             throw new IllegalArgumentException("Unknown bank at " + fieldName);
-        return result;
+        return bankAccount;
     }
 
     private final Map<String, BigDecimal> splits = new HashMap<>();
@@ -134,7 +178,7 @@ final class BankReport
             if (name.isEmpty() || name.equals("-"))
                 continue;
             if (accounts.putIfAbsent(
-                        name, new BankAccount(bankIndex, new ArrayList<>(), new ArrayList<>())) != null)
+                        name, new BankAccount(bankIndex)) != null)
                 throw new IllegalArgumentException("Duplicate bank at " +
                                                    getFields("AccountName").get(bankIndex));
         }
@@ -151,9 +195,10 @@ final class BankReport
             if (event != null && event.getYear() < reportingYear)
                 throw new IllegalArgumentException("Opening item already resolved at " +
                                                    getFields("CarryAmount").get(openingItemIndex));
-            resolveAccount(getFields("CarryAccount").get(openingItemIndex))
-                    .opening()
-                    .add(new BankEntry(value, null, cleared, reversed));
+            String accountField = getFields("CarryAccount").get(openingItemIndex);
+            BankAccount bankAccount = resolveAccount(accountField);
+            BankEntry openingEntry = new BankEntry(value, null, cleared, reversed);
+            bankAccount.addOpeningEntry(openingEntry);
         }
         var currentTimingLabel = readText("CurrentTiming");
         if (currentTimingLabel.isBlank())
@@ -200,9 +245,10 @@ final class BankReport
                 (reversed.isBefore(issued) || cleared == null || reversed.isBefore(cleared)))
                 throw new IllegalArgumentException("Review reversal at " +
                                                    getFields("LedgerReversalDate").get(transactionIndex));
-            resolveAccount(getFields("LedgerAccount").get(transactionIndex))
-                    .movements()
-                    .add(new BankEntry(netAmount, issued, cleared, reversed));
+            String accountField = getFields("LedgerAccount").get(transactionIndex);
+            BankAccount bankAccount = resolveAccount(accountField);
+            BankEntry ledgerMovement = new BankEntry(netAmount, issued, cleared, reversed);
+            bankAccount.addLedgerMovement(ledgerMovement);
         }
     }
 
@@ -241,13 +287,15 @@ final class BankReport
         cells.put("BankClosing_10", closing);
         for (var bank : adapter.accounts.values())
         {
-            if (bank.index() == 9)
+            if (bank.accountIndex == 9)
             {
                 adapter.writeUndeposited(bank, cells);
                 continue;
             }
-            total = total.add(adapter.writeAccountBalances(bank, cells));
-            closing = closing.add(cells.get(getFields("BankClosing").get(bank.index())));
+            adapter.writeAccountBalances(bank, cells);
+            BigDecimal accountDifference = cells.get(getFields("BankDifference").get(bank.accountIndex));
+            total = total.add(accountDifference);
+            closing = closing.add(cells.get(getFields("BankClosing").get(bank.accountIndex)));
         }
         cells.put("AllBanksClosing", closing);
         cells.put("AllBanksDifference", total);
@@ -347,14 +395,14 @@ final class BankReport
     private void writeUndeposited(BankAccount account, Map<String, BigDecimal> cells)
     {
         var opening =
-                account.opening().stream().map(BankEntry::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+                account.getOpeningEntries().stream().map(BankEntry::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
         cells.put("UndepositedInitialBook", opening);
         for (int monthIndex = 0; monthIndex <= lastReportingMonth; monthIndex++)
         {
             var cutoff = java.time.YearMonth.of(reportingYear, 1).plusMonths(monthIndex - 1).atEndOfMonth();
             var remaining = opening;
             var book = opening;
-            for (var entry : account.opening())
+            for (var entry : account.getOpeningEntries())
             {
                 var event = entry.reversed() != null ? entry.reversed() : entry.cleared();
                 if (event == null || event.isAfter(cutoff))
@@ -364,7 +412,7 @@ final class BankReport
                     book = book.subtract(entry.amount());
             }
             // LedgerIssueDate and LedgerClearingDate determine which splits are pending.
-            for (var entry : account.movements())
+            for (var entry : account.getLedgerMovements())
                 if (!entry.issued().isAfter(cutoff) &&
                     (entry.cleared() == null || entry.cleared().isAfter(cutoff)))
                     book = book.add(entry.amount());
@@ -382,26 +430,24 @@ final class BankReport
     }
 
     /**
-     * Writes a bank's monthly snapshots and returns its quarter-end difference for the
-     * statement total.
+     * Writes monthly snapshots and the quarter-end difference used in the statement total.
      * <p>The review flag survives a later balanced month. The fourth slot follows the
      * Bank4ReportedBalance link to the adjusted balance and warns when this changes the reported
      * amount.
      *
      * @param bank independent bank slot with its opening and current movements
      * @param cells destination map of calculated worksheet amounts
-     * @return signed ledger balance less adjusted bank balance at cutoff
      * @see BankReconciliation#reconcileMonths
      */
-    private BigDecimal writeAccountBalances(BankAccount bank, Map<String, BigDecimal> cells)
+    private void writeAccountBalances(BankAccount bank, Map<String, BigDecimal> cells)
     {
-        String prefix = getBankName(bank.index());
+        String prefix = getBankName(bank.accountIndex);
         var balances = new ArrayList<BigDecimal>();
         balances.add(readAmount(prefix + "InitialStatement", true));
         for (int monthIndex = 1; monthIndex <= lastReportingMonth; monthIndex++)
             balances.add(readAmount(prefix + getMonths().get(monthIndex) + "Statement", true));
         var months = reconcileMonths(reportingYear, readAmount(prefix + "InitialBook", true), balances,
-                                     bank.opening(), bank.movements());
+                                     bank.getOpeningEntries(), bank.getLedgerMovements());
         for (int monthIndex = 0; monthIndex <= lastReportingMonth; monthIndex++)
         {
             var monthlyBalance = months.get(monthIndex);
@@ -420,18 +466,17 @@ final class BankReport
                              ? BigDecimal.ONE
                              : BigDecimal.ZERO;
         // Preserve the template link to adjusted balance for the fourth bank only.
-        var reported = bank.index() == 3 ? quarterEndBalance.adjusted() : quarterEndBalance.statement();
+        var reported = bank.accountIndex == 3 ? quarterEndBalance.adjusted() : quarterEndBalance.statement();
         if (reported.compareTo(quarterEndBalance.statement()) != 0)
             warnings.add("BankClosing_4 uses Bank4ReportedBalance. Check the original bank statement.");
         cells.put(prefix + "ReportedBalance", reported);
         cells.put(prefix + "Difference", quarterEndBalance.difference());
         cells.put(prefix + "Review", review);
-        cells.put(getFields("BankClosing").get(bank.index()), reported);
-        cells.put(getFields("BankDifference").get(bank.index()), quarterEndBalance.difference());
-        cells.put(getFields("BankReview").get(bank.index()), review);
-        if (bank.index() > 0 && quarterEndBalance.openingReversals().signum() != 0)
-            warnings.add("Account " + (bank.index() + 1) +
+        cells.put(getFields("BankClosing").get(bank.accountIndex), reported);
+        cells.put(getFields("BankDifference").get(bank.accountIndex), quarterEndBalance.difference());
+        cells.put(getFields("BankReview").get(bank.accountIndex), review);
+        if (bank.accountIndex > 0 && quarterEndBalance.openingReversals().signum() != 0)
+            warnings.add("Account " + (bank.accountIndex + 1) +
                          " counts opening reversals once. Check template duplication.");
-        return quarterEndBalance.difference();
     }
 }

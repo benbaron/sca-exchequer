@@ -44,9 +44,8 @@ final class AccountingSchedules
     AccountingRegisters.RegisterOutput buildEventSchedules()
     {
         calculateLedgerActivity();
-        var warnings = new ArrayList<String>();
-        var sources = BudgetReport.groupEventTransactions(this, calculatedAmounts, warnings);
-        return EventSchedules.buildEventSchedules(this, calculatedAmounts, sources, warnings);
+        var eventActivity = BudgetReport.groupEventTransactions(this, calculatedAmounts);
+        return EventSchedules.buildEventSchedules(this, calculatedAmounts, eventActivity);
     }
 
     /**

@@ -348,4 +348,13 @@ class BankReportTest
                            .getMessage()
                            .contains("ExpenseLabelBadDebt"));
     }
+
+    /** Verifies that both posting paths resolve account names consistently. */
+    @Test void verifyAccountResolutionForOpeningAndLedgerEntries()
+    {
+        var expectedBalances = buildReport().cells();
+        inputs.setProperty("CarryAccount_1", "  CHECKING ");
+        inputs.setProperty("LedgerAccount_1", " checking  ");
+        assertEquals(expectedBalances, buildReport().cells());
+    }
 }

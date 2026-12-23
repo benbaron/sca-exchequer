@@ -17,15 +17,13 @@ final class EventSchedules
      * Preserves event order, followed within each event by direct and configured channels.
      * The cumulative figure appears once, even if the final row contains only refunds.
      * @param source named transaction and configuration fields
-     * @param ledger signed splits and grouped event amounts
-     * @param sources ledger split names by event and channel net
-     * @param warnings unresolved merchants from the event calculation
+     * @param ledger signed splits and recognition flags
+     * @param eventActivity grouped amounts, contributing splits and merchant warnings
      * @return tab-separated rows and compact numeric bindings
      */
     static AccountingRegisters.RegisterOutput buildEventSchedules(AccountingSchedules source,
                                                                   Map<String, BigDecimal> ledger,
-                                                                  Map<String, StringJoiner> sources,
-                                                                  List<String> warnings)
+                                                                  BudgetReport.EventActivity eventActivity)
     {
         var lines = new ArrayList<String>();
         var amounts = new LinkedHashMap<String, BigDecimal>();
@@ -45,9 +43,9 @@ final class EventSchedules
             {
                 String prefix = "EventChannel" + channel;
                 String suffix = "_" + (eventIndex + 1);
-                var receipt = ledger.getOrDefault(prefix + "Receipts" + suffix, ZERO);
-                var merchantFee = ledger.getOrDefault(prefix + "Fees" + suffix, ZERO);
-                var refund = ledger.getOrDefault(prefix + "Refunds" + suffix, ZERO);
+                var receipt = eventActivity.amounts().getOrDefault(prefix + "Receipts" + suffix, ZERO);
+                var merchantFee = eventActivity.amounts().getOrDefault(prefix + "Fees" + suffix, ZERO);
+                var refund = eventActivity.amounts().getOrDefault(prefix + "Refunds" + suffix, ZERO);
                 if (receipt.signum() == 0 && merchantFee.signum() == 0 && refund.signum() == 0)
                     continue;
                 String label =
@@ -58,7 +56,7 @@ final class EventSchedules
                 amounts.put(getFields("EventFeesSigned").get(detailIndex), merchantFee);
                 amounts.put(getFields("EventRefundsSigned").get(detailIndex), refund);
                 amounts.put(getFields("EventProceeds").get(detailIndex), netProceeds);
-                rows.add(List.of("Event", eventNameField, sources.get(prefix + "Net" + suffix),
+                rows.add(List.of("Event", eventNameField, eventActivity.sources().get(prefix + "Net" + suffix),
                                  source.readText(eventNameField), label, receipt, merchantFee, refund,
                                  netProceeds));
                 grossReceipts = grossReceipts.add(receipt);
@@ -83,7 +81,7 @@ final class EventSchedules
         lines.add(AccountingRegisters.formatRow("Event", "Total", "", "", "", grossReceipts, fees, refunds,
                                                 total, ""));
         return new AccountingRegisters.RegisterOutput(List.copyOf(lines), Map.copyOf(amounts),
-                                                      List.copyOf(warnings));
+                                                      eventActivity.warnings());
     }
 
     /**

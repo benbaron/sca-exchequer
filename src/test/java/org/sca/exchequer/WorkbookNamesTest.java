@@ -69,8 +69,10 @@ class WorkbookNamesTest
             named.load(input);
             legacy.load(original);
         }
-        assertTrue(ExchequerCli.normalizeInputs(named));
-        assertFalse(ExchequerCli.normalizeInputs(legacy));
+        assertTrue(ExchequerCli.usesSymbolicNames(named));
+        assertFalse(ExchequerCli.usesSymbolicNames(legacy));
+        ExchequerCli.normalizeInputs(named);
+        ExchequerCli.normalizeInputs(legacy);
         assertEquals(legacy, named);
         assertEquals("2026", named.getProperty("ReportingYear"));
         var report = BankReport.buildReport(named::getProperty);
