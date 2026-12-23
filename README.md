@@ -62,6 +62,10 @@ For example, `transactionIndex` is a zero-based position, `settlementId` is a
 one-based ledger identifier, and `splitNumber` selects a split within a transaction.
 Distinguish a lookup key such as `openingAmountField` from the amount it retrieves.
 
+Separate queries from updates where practical. For example, store the result of
+`resolveAccount` in a local variable and call `addOpeningEntry` or `addLedgerMovement`
+on that account. Keep the underlying collections private.
+
 Use Allman braces in production and test code, including block lambdas.
 Keep template bindings in `WorkbookNames` and use accounting names in calculations.
 Document new methods with Javadoc, including parameters, return values, exceptions

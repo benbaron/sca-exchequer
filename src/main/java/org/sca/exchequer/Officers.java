@@ -152,10 +152,14 @@ final class Officers
         lines.add(AccountingRegisters.formatRow("Group", "Title", "LegalName", "SocietyName", "Membership",
                                                 "Expiry", "Address", "City", "Region", "PostalCode",
                                                 "Country", "Phone", "PersonalEmail", "OfficeEmail"));
-        validateOfficer("Exchequer", true, false);
+        validateAndAppendOfficer("Exchequer", true, false);
         for (int deputyNumber = 1; deputyNumber <= 3; deputyNumber++)
-            validateOfficer("Deputy" + deputyNumber, true, true);
-        validateOfficer("Seneschal", false, false);
+        {
+            String deputy = "Deputy" + deputyNumber;
+            if (hasOfficerData(deputy, true))
+                validateAndAppendOfficer(deputy, true, true);
+        }
+        validateAndAppendOfficer("Seneschal", false, false);
         for (String field : IDENTITY)
         {
             String name = field.equals("LegalName") ? "Name" : field;
@@ -167,7 +171,14 @@ final class Officers
                 readDate("ExchequerExpiry"), "", "", "", "", "", "", "", ""));
         boolean hasListedMembers = false;
         for (int memberNumber = 1; memberNumber <= 18; memberNumber++)
-            hasListedMembers |= validateOfficer("CommitteeMember" + memberNumber, false, true);
+        {
+            String member = "CommitteeMember" + memberNumber;
+            if (hasOfficerData(member, false))
+            {
+                validateAndAppendOfficer(member, false, true);
+                hasListedMembers = true;
+            }
+        }
         String setup = input.readText("CommitteeSetup");
         if (!hasListedMembers && (setup.equalsIgnoreCase("Listed") || setup.equalsIgnoreCase(LISTED)))
             findings.add(new ReturnValidation.ValidationFinding(REVIEW, "CommitteeSetup",
@@ -175,21 +186,27 @@ final class Officers
     }
 
     /**
+     * Checks for even partially completed optional roles.
+     * @param prefix numbered role
+     * @param contact whether the role includes contact fields
+     * @return true if any applicable field has a value
+     */
+    private boolean hasOfficerData(String prefix, boolean contact)
+    {
+        return !input.readText(prefix + "Title").isBlank() ||
+               IDENTITY.stream().anyMatch(field -> !input.readText(prefix + field).isBlank()) ||
+               (contact && CONTACT.stream().anyMatch(field -> !input.readText(prefix + field).isBlank()));
+    }
+
+    /**
      * Adds one officer record and checks membership as of the end of the reporting quarter.
      * @param prefix source role or numbered slot
      * @param contact include the Exchequers contact columns
-     * @param optional skip a completely blank slot
-     * @return true for a populated or mandatory role
+     * @param optional whether the slot requires an entered title
      */
-    private boolean validateOfficer(String prefix, boolean contact, boolean optional)
+    private void validateAndAppendOfficer(String prefix, boolean contact, boolean optional)
     {
-        var fields = new ArrayList<>(IDENTITY);
-        if (contact)
-            fields.addAll(CONTACT);
         String title = optional ? input.readText(prefix + "Title") : prefix;
-        if (optional && title.isBlank() &&
-            fields.stream().allMatch(identityField -> input.readText(prefix + identityField).isBlank()))
-            return false;
         if (optional)
             requireField(prefix + "Title", REVIEW);
         requireField(prefix + "LegalName", ERROR);
@@ -211,7 +228,6 @@ final class Officers
         for (String fieldName : CONTACT)
             rosterRow.add(contact ? input.readText(prefix + fieldName) : "");
         lines.add(AccountingRegisters.formatRow(rosterRow.toArray()));
-        return true;
     }
 
     /**

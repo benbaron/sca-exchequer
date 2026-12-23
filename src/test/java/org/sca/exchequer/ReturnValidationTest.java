@@ -141,4 +141,12 @@ class ReturnValidationTest
         values.setProperty("LedgerIssueDate_3", "2026-02-31");
         verifyFindings(2, "LedgerIssueDate_3");
     }
+
+    /** A malformed quantity must not suppress a second error on the same split. */
+    @Test void verifyIndependentQuantityAndItemErrors()
+    {
+        values.setProperty("Split1Quantity_4", "invalid");
+        values.setProperty("Split1Item_4", "invalid");
+        verifyFindings(2, "Split1Quantity_4", "Split1Item_4", "Expected a decimal amount");
+    }
 }

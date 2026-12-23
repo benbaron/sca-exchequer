@@ -94,7 +94,9 @@ final class ReturnValidation
         audit.runCheck("Inventory", () -> AssetReport.buildInventoryRegister(source).warnings());
         audit.runCheck("Supplies",
                        () -> new AccountingRegisters(audit.input).buildSupplyRegister().warnings());
-        if (!audit.runCheck("Report", () -> report.get().warnings()))
+        var reportFindings = evaluateCheck("Report", () -> report.get().warnings());
+        audit.findings.addAll(reportFindings);
+        if (reportFindings.stream().anyMatch(finding -> finding.level() == FindingLevel.ERROR))
             audit.runCheck("Bank", () -> BankReport.buildReport(source).warnings());
         return List.copyOf(audit.findings);
     }
@@ -103,20 +105,30 @@ final class ReturnValidation
      * Interprets expected input exceptions as failures of the affected calculation.
      * @param section calculation requiring attention
      * @param check calculation returning advisory messages
-     * @return true if the calculation completed
      */
-    private boolean runCheck(String section, Supplier<List<String>> check)
+    private void runCheck(String section, Supplier<List<String>> check)
+    {
+        findings.addAll(evaluateCheck(section, check));
+    }
+
+    /**
+     * Evaluates one calculation so its failure can trigger an independent bank check.
+     * @param section calculation requiring attention
+     * @param check calculation returning advisory messages
+     * @return reviews on success or an error when the calculation fails
+     */
+    private static List<ValidationFinding> evaluateCheck(String section, Supplier<List<String>> check)
     {
         try
         {
-            for (String warning : check.get())
-                findings.add(new ValidationFinding(FindingLevel.REVIEW, section, warning));
-            return true;
+            return check.get().stream()
+                    .map(warning -> new ValidationFinding(FindingLevel.REVIEW, section, warning))
+                    .toList();
         }
         catch (IllegalArgumentException | ArithmeticException exception)
         {
-            recordError(section, "Calculation incomplete. " + exception.getMessage());
-            return false;
+            return List.of(new ValidationFinding(FindingLevel.ERROR, section,
+                                                 "Calculation incomplete. " + exception.getMessage()));
         }
     }
 
@@ -180,11 +192,11 @@ final class ReturnValidation
     }
 
     /**
-     * Reads an optional decimal and records a malformed entry separately.
+     * Reads an optional decimal without changing the validation findings.
      * @param fieldName named amount
      * @return amount or null for invalid input
      */
-    private BigDecimal validateAmount(String fieldName)
+    private BigDecimal parseAmount(String fieldName)
     {
         try
         {
@@ -192,9 +204,17 @@ final class ReturnValidation
         }
         catch (IllegalArgumentException exception)
         {
-            recordError(fieldName, "Expected a decimal amount");
             return null;
         }
+    }
+
+    /**
+     * Reports a malformed decimal at its original field.
+     * @param fieldName named amount or quantity
+     */
+    private void recordInvalidAmount(String fieldName)
+    {
+        recordError(fieldName, "Expected a decimal amount");
     }
 
     /** Checks unresolved prior-year items independently of the bank register. */
@@ -202,7 +222,10 @@ final class ReturnValidation
     {
         for (int openingItemIndex = 0; openingItemIndex < getFields("CarryAmount").size(); openingItemIndex++)
         {
-            var value = validateAmount(getFields("CarryAmount").get(openingItemIndex));
+            String amountField = getFields("CarryAmount").get(openingItemIndex);
+            var value = parseAmount(amountField);
+            if (value == null)
+                recordInvalidAmount(amountField);
             if (value == null || value.signum() == 0)
                 continue;
             String receivedDateField = getFields("CarryReceivedDate").get(openingItemIndex);
@@ -284,7 +307,9 @@ final class ReturnValidation
             {
                 String splitPrefix = "Split" + splitNumber;
                 String fieldName = getFields(splitPrefix + "Amount").get(transactionIndex);
-                var value = validateAmount(fieldName);
+                var value = parseAmount(fieldName);
+                if (value == null)
+                    recordInvalidAmount(fieldName);
                 if (value == null || value.signum() == 0)
                 {
                     if (value != null &&
@@ -420,10 +445,14 @@ final class ReturnValidation
         String fieldName = getFields(splitPrefix + "Item").get(transactionIndex);
         String quantity = getFields(splitPrefix + "Quantity").get(transactionIndex);
         requireField(quantity);
-        validateAmount(quantity);
-        var itemId = validateAmount(fieldName);
+        if (parseAmount(quantity) == null)
+            recordInvalidAmount(quantity);
+        var itemId = parseAmount(fieldName);
         if (itemId == null)
+        {
+            recordInvalidAmount(fieldName);
             return;
+        }
         if (itemId.signum() <= 0 || itemId.stripTrailingZeros().scale() > 0
                 || itemId.compareTo(BigDecimal.valueOf(getFields("ItemClass").size())) > 0)
         {
