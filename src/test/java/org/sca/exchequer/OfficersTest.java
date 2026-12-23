@@ -77,7 +77,7 @@ class OfficersTest
     /** Open membership has no required extra slots. Listed officers prompt a roster review. */
     @Test void verifyPolicy()
     {
-        inputs.keySet().removeIf(key -> key.toString().startsWith("CommitteeMember"));
+        inputs.keySet().removeIf(fieldName -> fieldName.toString().startsWith("CommitteeMember"));
         assertTrue(runSubmission(1).contains("CommitteeSetup"));
         inputs.setProperty("CommitteeSetup", "Open");
         runSubmission(0);

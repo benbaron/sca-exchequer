@@ -11,15 +11,15 @@ class FinancialStatementsTest
     /** Verifies that changing the merchant entity moves the expense without changing the total. */
     @Test void verifyMerchantRemittanceChangesClassificationOnly()
     {
-        for (int flag : java.util.List.of(0, 1))
+        for (int merchantSameEntity : java.util.List.of(0, 1))
         {
-            var inputs = Map.of("MerchantSameEntity", BigDecimal.valueOf(flag),
+            var inputs = Map.of("MerchantSameEntity", BigDecimal.valueOf(merchantSameEntity),
                                 "CategoryActivityMerchantRemittance", BigDecimal.TEN);
-            var result =
-                    FinancialStatements.calculateStatements(k -> inputs.getOrDefault(k, BigDecimal.ZERO));
+            var result = FinancialStatements.calculateStatements(
+                    fieldName -> inputs.getOrDefault(fieldName, BigDecimal.ZERO));
             assertEquals(191, result.size());
-            assertEquals(BigDecimal.valueOf(10 * (1 - flag)), result.get("Donations"));
-            assertEquals(BigDecimal.valueOf(10 * flag), result.get("OtherRemittances"));
+            assertEquals(BigDecimal.valueOf(10 * (1 - merchantSameEntity)), result.get("Donations"));
+            assertEquals(BigDecimal.valueOf(10 * merchantSameEntity), result.get("OtherRemittances"));
             assertEquals(BigDecimal.TEN, result.get("TotalExpenses"));
         }
     }
@@ -27,7 +27,7 @@ class FinancialStatementsTest
     /** Checks depreciation eligibility and rounding of statement amounts. */
     @Test void verifyDepreciationAndRounding()
     {
-        var result = FinancialStatements.calculateStatements(k -> switch (k)
+        var result = FinancialStatements.calculateStatements(fieldName -> switch (fieldName)
         {
             case "DepreciationEnabled" -> BigDecimal.ONE;
             case "AssetTotalActivityDepreciation" -> BigDecimal.TEN;

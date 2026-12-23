@@ -57,6 +57,11 @@ such as `buildRoster`, `reconcileMonths` or `calculateNetWorth`. Use a predicate
 for a boolean check. Keep generated record accessors aligned with their data
 components. See the [Java naming guide](docs/JAVA-NAMES.md) for renamed entry points.
 
+Choose variable names that tell the reader what a value represents.
+For example, `transactionIndex` is a zero-based position, `settlementId` is a
+one-based ledger identifier, and `splitNumber` selects a split within a transaction.
+Distinguish a lookup key such as `openingAmountField` from the amount it retrieves.
+
 Use Allman braces in production and test code, including block lambdas.
 Keep template bindings in `WorkbookNames` and use accounting names in calculations.
 Document new methods with Javadoc, including parameters, return values, exceptions

@@ -99,9 +99,9 @@ class NetWorthTest
     /** Rejects settlement identifiers that cannot refer to a ledger transaction. */
     @Test void verifyInvalidReference()
     {
-        for (String id : java.util.List.of("0", "1.5", "601"))
+        for (String invalidSettlementId : java.util.List.of("0", "1.5", "601"))
         {
-            inputs.setProperty("OtherLiabilitySettlement_1", id);
+            inputs.setProperty("OtherLiabilitySettlement_1", invalidSettlementId);
             assertThrows(IllegalArgumentException.class,
                          () -> AssetReport.calculateNetWorth(inputs::getProperty));
         }

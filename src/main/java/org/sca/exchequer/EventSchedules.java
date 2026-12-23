@@ -33,53 +33,55 @@ final class EventSchedules
                                                 "Fees", "Refunds", "Net", "FinalEventNet"));
         appendFundraisingRows(source, ledger, lines, amounts);
         var rows = new ArrayList<List<Object>>();
-        var gross = ZERO;
+        var grossReceipts = ZERO;
         var fees = ZERO;
         var refunds = ZERO;
-        for (int i = 0; i < getFields("BudgetEventName").size(); i++)
+        for (int eventIndex = 0; eventIndex < getFields("BudgetEventName").size(); eventIndex++)
         {
-            String key = getFields("BudgetEventName").get(i);
-            if (source.readText(key).isBlank())
+            String eventNameField = getFields("BudgetEventName").get(eventIndex);
+            if (source.readText(eventNameField).isBlank())
                 continue;
             for (int channel = 0; channel <= getFields("EventMerchant").size(); channel++)
             {
                 String prefix = "EventChannel" + channel;
-                String suffix = "_" + (i + 1);
+                String suffix = "_" + (eventIndex + 1);
                 var receipt = ledger.getOrDefault(prefix + "Receipts" + suffix, ZERO);
-                var fee = ledger.getOrDefault(prefix + "Fees" + suffix, ZERO);
+                var merchantFee = ledger.getOrDefault(prefix + "Fees" + suffix, ZERO);
                 var refund = ledger.getOrDefault(prefix + "Refunds" + suffix, ZERO);
-                if (receipt.signum() == 0 && fee.signum() == 0 && refund.signum() == 0)
+                if (receipt.signum() == 0 && merchantFee.signum() == 0 && refund.signum() == 0)
                     continue;
                 String label =
                         channel == 0 ? "" : source.readText(getFields("EventMerchant").get(channel - 1));
-                var net = receipt.add(fee).add(refund);
-                int row = rows.size();
-                amounts.put(getFields("EventGross").get(row), receipt);
-                amounts.put(getFields("EventFeesSigned").get(row), fee);
-                amounts.put(getFields("EventRefundsSigned").get(row), refund);
-                amounts.put(getFields("EventProceeds").get(row), net);
-                rows.add(List.of("Event", key, sources.get(prefix + "Net" + suffix), source.readText(key),
-                                 label, receipt, fee, refund, net));
-                gross = gross.add(receipt);
-                fees = fees.add(fee);
+                var netProceeds = receipt.add(merchantFee).add(refund);
+                int detailIndex = rows.size();
+                amounts.put(getFields("EventGross").get(detailIndex), receipt);
+                amounts.put(getFields("EventFeesSigned").get(detailIndex), merchantFee);
+                amounts.put(getFields("EventRefundsSigned").get(detailIndex), refund);
+                amounts.put(getFields("EventProceeds").get(detailIndex), netProceeds);
+                rows.add(List.of("Event", eventNameField, sources.get(prefix + "Net" + suffix),
+                                 source.readText(eventNameField), label, receipt, merchantFee, refund,
+                                 netProceeds));
+                grossReceipts = grossReceipts.add(receipt);
+                fees = fees.add(merchantFee);
                 refunds = refunds.add(refund);
             }
         }
-        var total = gross.add(fees).add(refunds);
-        amounts.put("EventGrossTotal", gross);
+        var total = grossReceipts.add(fees).add(refunds);
+        amounts.put("EventGrossTotal", grossReceipts);
         amounts.put("EventFeesSignedTotal", fees);
         amounts.put("EventRefundsSignedTotal", refunds);
         amounts.put("EventProceedsTotal", total);
         amounts.put("EventFinalProceedsTotal", total);
-        for (int i = 0; i < rows.size(); i++)
+        for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++)
         {
-            boolean last = i == rows.size() - 1;
+            boolean last = rowIndex == rows.size() - 1;
             if (last)
-                amounts.put(getFields("EventFinalProceeds").get(i), total);
-            lines.add(AccountingRegisters.formatRow(rows.get(i).toArray()) + "\t" + (last ? total : ""));
+                amounts.put(getFields("EventFinalProceeds").get(rowIndex), total);
+            lines.add(AccountingRegisters.formatRow(rows.get(rowIndex).toArray()) + "\t" +
+                      (last ? total : ""));
         }
-        lines.add(
-                AccountingRegisters.formatRow("Event", "Total", "", "", "", gross, fees, refunds, total, ""));
+        lines.add(AccountingRegisters.formatRow("Event", "Total", "", "", "", grossReceipts, fees, refunds,
+                                                total, ""));
         return new AccountingRegisters.RegisterOutput(List.copyOf(lines), Map.copyOf(amounts),
                                                       List.copyOf(warnings));
     }
@@ -94,42 +96,43 @@ final class EventSchedules
     private static void appendFundraisingRows(AccountingSchedules source, Map<String, BigDecimal> ledger,
                                               List<String> lines, Map<String, BigDecimal> amounts)
     {
-        int row = 0;
+        int detailIndex = 0;
         var total = ZERO;
-        for (int i = 0; i < getFields("LedgerBudgetItem").size(); i++)
+        for (int transactionIndex = 0; transactionIndex < getFields("LedgerBudgetItem").size();
+             transactionIndex++)
         {
-            if (ledger.get(getFields("LedgerActive").get(i)).signum() == 0 ||
-                    ledger.get(getFields("LedgerCurrentRecognition").get(i)).signum() == 0)
+            if (ledger.get(getFields("LedgerActive").get(transactionIndex)).signum() == 0 ||
+                    ledger.get(getFields("LedgerCurrentRecognition").get(transactionIndex)).signum() == 0)
                 continue;
             var splits = new StringJoiner(", ");
-            var internal = ZERO;
-            var external = ZERO;
-            for (int part = 1; part <= 4; part++)
+            var internalReceipts = ZERO;
+            var externalReceipts = ZERO;
+            for (int splitNumber = 1; splitNumber <= 4; splitNumber++)
             {
-                String prefix = "Split" + part;
-                String category = getFields(prefix + "Revenue").get(i);
-                var amount = ledger.get(getFields(prefix + "Signed").get(i));
+                String prefix = "Split" + splitNumber;
+                String category = getFields(prefix + "Revenue").get(transactionIndex);
+                var amount = ledger.get(getFields(prefix + "Signed").get(transactionIndex));
                 if (amount.signum() == 0)
                     continue;
                 if (source.matchesSetting(category, "RevenueLabelInternalFundraising"))
-                    internal = internal.add(amount);
+                    internalReceipts = internalReceipts.add(amount);
                 else if (source.matchesSetting(category, "RevenueLabelExternalFundraising"))
-                    external = external.add(amount);
+                    externalReceipts = externalReceipts.add(amount);
                 else
                     continue;
-                splits.add(getFields(prefix + "Amount").get(i));
+                splits.add(getFields(prefix + "Amount").get(transactionIndex));
             }
-            var value = internal.add(external);
+            var value = internalReceipts.add(externalReceipts);
             if (value.signum() == 0)
                 continue;
-            amounts.put(getFields("FundraiserAmount").get(row++), value);
+            amounts.put(getFields("FundraiserAmount").get(detailIndex++), value);
             total = total.add(value);
-            String key = getFields("LedgerBudgetItem").get(i);
-            String detail = source.readText(getFields("LedgerPayee").get(i)) + ", " +
-                            source.readText(getFields("LedgerNotes").get(i));
+            String budgetItemField = getFields("LedgerBudgetItem").get(transactionIndex);
+            String detail = source.readText(getFields("LedgerPayee").get(transactionIndex)) + ", " +
+                            source.readText(getFields("LedgerNotes").get(transactionIndex));
             lines.add(AccountingRegisters.formatRow(
-                    "Fundraising", key, splits, source.readText(key) + " " + detail,
-                    internal.signum() == 0 ? "External" : "Internal", value, "", "", value, ""));
+                    "Fundraising", budgetItemField, splits, source.readText(budgetItemField) + " " + detail,
+                    internalReceipts.signum() == 0 ? "External" : "Internal", value, "", "", value, ""));
         }
         amounts.put("FundraiserAmountTotal", total);
         lines.add(

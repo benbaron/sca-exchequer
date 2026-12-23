@@ -42,9 +42,10 @@ record CellResponsibilitySpan(String sheet, String column, int first, int last, 
      */
     static CellResponsibilitySpan parseSpan(String line)
     {
-        var f = line.split("\t");
-        return new CellResponsibilitySpan(f[0], f[1], Integer.parseInt(f[2]), Integer.parseInt(f[3]), f[4],
-                                          f[5], f[6], f[7], f[8]);
+        var columns = line.split("\t");
+        return new CellResponsibilitySpan(columns[0], columns[1], Integer.parseInt(columns[2]),
+                                          Integer.parseInt(columns[3]), columns[4], columns[5], columns[6],
+                                          columns[7], columns[8]);
     }
 
     /**
@@ -75,7 +76,7 @@ record CellResponsibilitySpan(String sheet, String column, int first, int last, 
         var match = CELL.matcher(address);
         if (!match.matches())
             throw new IllegalArgumentException("Expected Sheet!A1");
-        int row = Integer.parseInt(match.group(3));
+        int worksheetRow = Integer.parseInt(match.group(3));
         try (var reader = openInventory())
         {
             reader.readLine();
@@ -86,7 +87,8 @@ record CellResponsibilitySpan(String sheet, String column, int first, int last, 
                     continue;
                 var item = parseSpan(line);
                 if (item.sheet.equalsIgnoreCase(match.group(1)) &&
-                    item.column.equalsIgnoreCase(match.group(2)) && row >= item.first && row <= item.last)
+                    item.column.equalsIgnoreCase(match.group(2)) && worksheetRow >= item.first &&
+                    worksheetRow <= item.last)
                     return item;
             }
         }

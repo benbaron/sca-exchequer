@@ -65,29 +65,29 @@ public final class WorkbookNames
 
     /** Binds consecutive named rows in a single column.
      * @param column sheet-qualified column
-     * @param first first worksheet row
+     * @param firstRow first worksheet row
      * @param prefix common name prefix
      * @param fields ordered space-separated field names
      */
-    private static void bindRows(String column, int first, String prefix, String fields)
+    private static void bindRows(String column, int firstRow, String prefix, String fields)
     {
         for (String field : fields.split(" "))
-            bindField(prefix + field, column + first++);
+            bindField(prefix + field, column + firstRow++);
     }
 
     /** Registers an indexed range in template order.
      * @param name range name
      * @param column sheet-qualified column
-     * @param first first worksheet row
-     * @param last last worksheet row, inclusive
+     * @param firstRow first worksheet row
+     * @param lastRow last worksheet row, inclusive
      */
-    private static void bindSeries(String name, String column, int first, int last)
+    private static void bindSeries(String name, String column, int firstRow, int lastRow)
     {
         List<String> members = new ArrayList<>();
-        for (int r = first; r <= last; r++)
+        for (int worksheetRow = firstRow; worksheetRow <= lastRow; worksheetRow++)
         {
-            bindField(name + "_" + (r - first + 1), column + r);
-            members.add(name + "_" + (r - first + 1));
+            bindField(name + "_" + (worksheetRow - firstRow + 1), column + worksheetRow);
+            members.add(name + "_" + (worksheetRow - firstRow + 1));
         }
         registerRange(name, List.copyOf(members));
     }
@@ -99,7 +99,8 @@ public final class WorkbookNames
      */
     private static void defineGroup(String name, String prefix, String fields)
     {
-        registerRange(name, Arrays.stream(fields.split(" ")).map(f -> prefix + f).toList());
+        registerRange(name,
+                      Arrays.stream(fields.split(" ")).map(fieldSuffix -> prefix + fieldSuffix).toList());
     }
 
     /**
@@ -186,12 +187,12 @@ public final class WorkbookNames
 
     /**
      * Preserves source row references in the pending register.
-     * @param index zero-based transaction position
+     * @param transactionIndex zero-based transaction position
      * @return one-based row in the original template
      */
-    static int getLedgerRow(int index)
+    static int getLedgerRow(int transactionIndex)
     {
-        return FIRST_LEDGER_ROW + index;
+        return FIRST_LEDGER_ROW + transactionIndex;
     }
 
     private static final String ASSETS =
@@ -278,18 +279,18 @@ public final class WorkbookNames
         var sections = List.of("Restricted", "Event", "General", "Officer", "Administration",
                                "Equipment", "Marketing", "Overhead", "Unrestricted", "Revenue",
                                "Expense", "Net");
-        for (int i = 0; i < sections.size(); i++)
+        for (int sectionIndex = 0; sectionIndex < sections.size(); sectionIndex++)
         {
-            String prefix = "Budget" + sections.get(i);
-            if (i < starts.length)
-                bindSeries(prefix + "Name", "Budget!F", starts[i], totals[i] - 1);
+            String prefix = "Budget" + sections.get(sectionIndex);
+            if (sectionIndex < starts.length)
+                bindSeries(prefix + "Name", "Budget!F", starts[sectionIndex], totals[sectionIndex] - 1);
             for (String pair : List.of("GPlan", "IActual", "KVariance", "LRate"))
             {
                 String column = "Budget!" + pair.charAt(0);
-                String key = prefix + pair.substring(1);
-                if (i < starts.length)
-                    bindSeries(key + "Line", column, starts[i], totals[i] - 1);
-                bindField(key, column + totals[i]);
+                String fieldName = prefix + pair.substring(1);
+                if (sectionIndex < starts.length)
+                    bindSeries(fieldName + "Line", column, starts[sectionIndex], totals[sectionIndex] - 1);
+                bindField(fieldName, column + totals[sectionIndex]);
             }
         }
         bindField("BudgetUnassigned", "Budget!I110");
@@ -336,11 +337,11 @@ public final class WorkbookNames
         bindField("CommitteeExchequerMembership", "FinancialCommittee!D13");
         bindField("CommitteeExchequerExpiry", "FinancialCommittee!E13");
         bindField("CommitteeExchequerSocietyName", "FinancialCommittee!C14");
-        for (int n = 0; n <= 3; n++)
+        for (int officerIndex = 0; officerIndex <= 3; officerIndex++)
         {
-            String prefix = n == 0 ? "Exchequer" : "Deputy" + n;
-            int start = 8 + 8 * n;
-            if (n > 0)
+            String prefix = officerIndex == 0 ? "Exchequer" : "Deputy" + officerIndex;
+            int start = 8 + 8 * officerIndex;
+            if (officerIndex > 0)
                 bindField(prefix + "Title", "Exchequers!G" + (start - 1));
             bindRows("Exchequers!C", start, prefix, "LegalName SocietyName");
             bindRows("Exchequers!L", start, prefix, "Membership Expiry");
@@ -349,13 +350,14 @@ public final class WorkbookNames
             bindRows("Exchequers!C", start + 3, prefix, "Region Phone");
             bindField(prefix + "PostalCode", "Exchequers!G" + (start + 3));
             bindField(prefix + "PersonalEmail", "Exchequers!H" + (start + 4));
-            bindField(prefix + "OfficeEmail", (n == 0 ? "Exchequers!F" : "Exchequers!G") + (start + 5));
+            bindField(prefix + "OfficeEmail",
+                      (officerIndex == 0 ? "Exchequers!F" : "Exchequers!G") + (start + 5));
         }
-        for (int n = 0; n <= 18; n++)
+        for (int memberIndex = 0; memberIndex <= 18; memberIndex++)
         {
-            String prefix = n == 0 ? "Seneschal" : "CommitteeMember" + n;
-            int start = n == 0 ? 11 : 13 + 2 * n;
-            if (n > 0)
+            String prefix = memberIndex == 0 ? "Seneschal" : "CommitteeMember" + memberIndex;
+            int start = memberIndex == 0 ? 11 : 13 + 2 * memberIndex;
+            if (memberIndex > 0)
                 bindField(prefix + "Title", "FinancialCommittee!B" + start);
             bindRows("FinancialCommittee!C", start, prefix, "LegalName SocietyName");
             bindField(prefix + "Membership", "FinancialCommittee!D" + start);
@@ -373,11 +375,12 @@ public final class WorkbookNames
         bindField("LastBookReviewDate", column + 2);
         bindField("WorkbookReportStatus", column + 3);
         bindField("NegativeReportFiled", column + 5);
-        for (int n = 0; n < 2; n++)
+        for (int periodIndex = 0; periodIndex < 2; periodIndex++)
         {
-            String prefix = "Consolidated" + PERIODS.get(n);
-            bindRows(column, 7 + 18 * n, prefix, ASSETS + " TotalAssets " + DEBTS + " TotalLiabilities");
-            bindField(prefix + "NetWorth", column + (23 + 18 * n));
+            String prefix = "Consolidated" + PERIODS.get(periodIndex);
+            bindRows(column, 7 + 18 * periodIndex, prefix,
+                     ASSETS + " TotalAssets " + DEBTS + " TotalLiabilities");
+            bindField(prefix + "NetWorth", column + (23 + 18 * periodIndex));
         }
         bindRows(column, 43, "Consolidated", "ChangeNetWorth ReportedIncome Difference");
         String revenue = REVENUES.replace("InventorySales", "InventorySalesGross InventorySalesCost")
@@ -385,8 +388,9 @@ public final class WorkbookNames
         bindRows(column, 47, "ConsolidatedIncome", revenue);
         defineGroup("ConsolidatedRevenueLines", "Income", revenue);
         bindField("ConsolidatedGrossIncome", column + 62);
-        for (int n = 0; n < FUNCTIONS.size(); n++)
-            bindRows(column, 64 + 17 * n, "Consolidated" + FUNCTIONS.get(n) + "Expense", COSTS + " Total");
+        for (int functionIndex = 0; functionIndex < FUNCTIONS.size(); functionIndex++)
+            bindRows(column, 64 + 17 * functionIndex,
+                     "Consolidated" + FUNCTIONS.get(functionIndex) + "Expense", COSTS + " Total");
         bindField("ConsolidatedOperatingExpenses", column + 114);
         bindRows(column, 116, "Consolidated",
                  "OtherExpenses Donations TransfersOut OtherRemittances TotalExpenses");
@@ -396,30 +400,30 @@ public final class WorkbookNames
     /** Binds balance, income and reconciliation lines and their summation ranges. */
     private static void bindStatements()
     {
-        for (int n = 0; n < 3; n++)
+        for (int periodIndex = 0; periodIndex < 3; periodIndex++)
         {
-            String p = PERIODS.get(n), col = "BalanceStmt!"
-                                             + "HIJ".charAt(n);
-            bindRows(col, 8, p, PENDING + " NonInterestCash CashSubtotal");
-            bindRows(col, 15, p, ASSETS + " TotalAssets");
-            bindRows(col, 27, p, DEBTS + " TotalLiabilities");
-            bindField(p + "NetWorth", col + 33);
-            defineGroup(p + "Assets", p, ASSETS);
-            defineGroup(p + "Liabilities", p, DEBTS);
-            defineGroup(p + "CashComponents", p, PENDING + " NonInterestCash");
-            if (n == 2)
+            String periodName = PERIODS.get(periodIndex), columnPrefix = "BalanceStmt!"
+                                             + "HIJ".charAt(periodIndex);
+            bindRows(columnPrefix, 8, periodName, PENDING + " NonInterestCash CashSubtotal");
+            bindRows(columnPrefix, 15, periodName, ASSETS + " TotalAssets");
+            bindRows(columnPrefix, 27, periodName, DEBTS + " TotalLiabilities");
+            bindField(periodName + "NetWorth", columnPrefix + 33);
+            defineGroup(periodName + "Assets", periodName, ASSETS);
+            defineGroup(periodName + "Liabilities", periodName, DEBTS);
+            defineGroup(periodName + "CashComponents", periodName, PENDING + " NonInterestCash");
+            if (periodIndex == 2)
                 continue;
             String summary = "Summary!"
-                             + "GH".charAt(n);
-            bindRows(summary, 13, "Summary" + p, PENDING + " OutstandingTotal");
-            defineGroup(p + "OutstandingItems", "Summary" + p, PENDING);
-            bindRows(summary, 32, "Summary" + p, "Receivables PrepaidExpenses OtherAssets");
-            bindRows(summary, 38, "Summary" + p,
-                 "Inventory DepreciableEquipment AccumulatedDepreciation Regalia");
-            bindRows(summary, 45, "Summary" + p, "DeferredRevenue Payables OtherLiabilities");
+                             + "GH".charAt(periodIndex);
+            bindRows(summary, 13, "Summary" + periodName, PENDING + " OutstandingTotal");
+            defineGroup(periodName + "OutstandingItems", "Summary" + periodName, PENDING);
+            bindRows(summary, 32, "Summary" + periodName, "Receivables PrepaidExpenses OtherAssets");
+            bindRows(summary, 38, "Summary" + periodName,
+                     "Inventory DepreciableEquipment AccumulatedDepreciation Regalia");
+            bindRows(summary, 45, "Summary" + periodName, "DeferredRevenue Payables OtherLiabilities");
             bindRows("BalanceStmt!"
-                         + "PQ".charAt(n),
-                 10, p + "Bank", "NonInterest Interest Total");
+                             + "PQ".charAt(periodIndex),
+                     10, periodName + "Bank", "NonInterest Interest Total");
         }
         bindRows("BalanceStmt!J", 35, "",
                  "ReportedNetWorthChange ReportedNetIncome ReconciliationDifference");
@@ -429,22 +433,23 @@ public final class WorkbookNames
         bindRows("IncomeStmt!H", 39, "",
              EXPENSES + " TotalExpenses NetIncome IncomeNetWorthChange IncomeDifference");
         defineGroup("ExpenseLines", "", EXPENSES);
-        for (int n = 0; n < 4; n++)
+        for (int expenseColumnIndex = 0; expenseColumnIndex < 4; expenseColumnIndex++)
         {
-            String prefix = n == 3 ? "Expense" : FUNCTIONS.get(n) + "Expense";
+            String prefix =
+                    expenseColumnIndex == 3 ? "Expense" : FUNCTIONS.get(expenseColumnIndex) + "Expense";
             bindRows("IncomeStmt!"
-                         + "EFGH".charAt(n),
-                 24, prefix, COSTS);
-            defineGroup(n == 3 ? "ExpenseLinesDetail" : prefix + "Lines", prefix, COSTS);
-            if (n < 3)
+                             + "EFGH".charAt(expenseColumnIndex),
+                     24, prefix, COSTS);
+            defineGroup(expenseColumnIndex == 3 ? "ExpenseLinesDetail" : prefix + "Lines", prefix, COSTS);
+            if (expenseColumnIndex < 3)
                 bindField(prefix + "Total", "IncomeStmt!"
-                                                 + "EFG".charAt(n) + 39);
+                                                 + "EFG".charAt(expenseColumnIndex) + 39);
         }
-        for (int r : java.util.List.of(12, 16, 17, 19))
+        for (int worksheetRow : java.util.List.of(12, 16, 17, 19))
         {
-            String purpose = resolveName("IncomeStmt!H" + r);
-            bindField(purpose + "Gross", "IncomeStmt!F" + r);
-            bindField(purpose + "Cost", "IncomeStmt!G" + r);
+            String purpose = resolveName("IncomeStmt!H" + worksheetRow);
+            bindField(purpose + "Gross", "IncomeStmt!F" + worksheetRow);
+            bindField(purpose + "Cost", "IncomeStmt!G" + worksheetRow);
         }
         bindRows("IncomeStmt!Q", 6, "", "FiveYearSaleCost SevenYearSaleCost RegaliaSaleCost OtherSaleCosts");
         defineGroup("OtherSaleCostLines", "", "FiveYearSaleCost SevenYearSaleCost RegaliaSaleCost");
@@ -496,14 +501,14 @@ public final class WorkbookNames
         bindRows("Ledger!TB", 9, "LedgerRevenue", String.join(" ", REVENUE_CATEGORIES));
         bindRows("Ledger!TV", 9, "LedgerExpense", String.join(" ", EXPENSE_CATEGORIES));
         bindRows("IncomeStmt!O", 30, "CategoryTotal", String.join(" ", EXPENSE_CATEGORIES));
-        for (int n = 0; n < 3; n++)
+        for (int functionIndex = 0; functionIndex < 3; functionIndex++)
         {
             bindRows("Ledger!T"
-                         + "STU".charAt(n),
-                 9, "Ledger" + FUNCTIONS.get(n), String.join(" ", EXPENSE_CATEGORIES));
+                             + "STU".charAt(functionIndex),
+                     9, "Ledger" + FUNCTIONS.get(functionIndex), String.join(" ", EXPENSE_CATEGORIES));
             bindRows("IncomeStmt!"
-                         + "LMN".charAt(n),
-                 30, "Category" + FUNCTIONS.get(n), String.join(" ", EXPENSE_CATEGORIES));
+                             + "LMN".charAt(functionIndex),
+                     30, "Category" + FUNCTIONS.get(functionIndex), String.join(" ", EXPENSE_CATEGORIES));
         }
         for (String pair : List.of("C NetAmount", "D IssueDate", "E ClearingDate", "F Reference", "J Account",
                                    "K BankTiming", "M RecognitionTiming", "Q ReversalDate", "V IssueMonth",
@@ -514,19 +519,20 @@ public final class WorkbookNames
         }
         List<String> receipts = List.of("SX", "SY", "SZ", "TA");
         String[] costs = "TG TH TI TJ TK TL TM TN TO TP TQ TR".split(" ");
-        for (int s = 0; s < 4; s++)
+        for (int splitIndex = 0; splitIndex < 4; splitIndex++)
         {
-            String split = "Split" + (s + 1);
+            String split = "Split" + (splitIndex + 1);
             for (String pair :
                  List.of("H Amount", "I Revenue", "J Expense", "K Function", "O Signed", "R Recognized"))
                 bindSeries(split + pair.substring(2),
-                       "Ledger!"
-                               + "ABCD".charAt(s) + pair.charAt(0),
-                       FIRST_LEDGER_ROW, 608);
-            bindRows("Ledger!" + receipts.get(s), 9, split + "Revenue", String.join(" ", REVENUE_CATEGORIES));
-            for (int n = 0; n < 3; n++)
-                bindRows("Ledger!" + costs[3 * s + n], 9, split + FUNCTIONS.get(n),
-                     String.join(" ", EXPENSE_CATEGORIES));
+                           "Ledger!"
+                                   + "ABCD".charAt(splitIndex) + pair.charAt(0),
+                           FIRST_LEDGER_ROW, 608);
+            bindRows("Ledger!" + receipts.get(splitIndex), 9, split + "Revenue",
+                     String.join(" ", REVENUE_CATEGORIES));
+            for (int functionIndex = 0; functionIndex < 3; functionIndex++)
+                bindRows("Ledger!" + costs[3 * splitIndex + functionIndex], 9,
+                         split + FUNCTIONS.get(functionIndex), String.join(" ", EXPENSE_CATEGORIES));
         }
     }
 
@@ -542,8 +548,8 @@ public final class WorkbookNames
         bindField("AllBanksDifference", "BalanceStmt!X19");
         String[] columns = "AR AS AT AU AV AW AX AY AZ BA BB BC BD".split(" ");
 
-        for (int m = 0; m < MONTHS.length; m++)
-            bindField("UndepositedRemaining" + MONTHS[m], "Outstanding!" + columns[m] + 47);
+        for (int monthIndex = 0; monthIndex < MONTHS.length; monthIndex++)
+            bindField("UndepositedRemaining" + MONTHS[monthIndex], "Outstanding!" + columns[monthIndex] + 47);
         for (int slot = 1; slot <= 10; slot++)
         {
             int start = 8 + 15 * (slot - 1);
@@ -555,10 +561,10 @@ public final class WorkbookNames
             bindField(prefix + "ReportedBalance", "Accounts!X" + (start + 2));
             if (slot < 10)
                 bindRows("Accounts!X", start + 4, prefix, "Difference Review");
-            for (int m = 0; m < MONTHS.length; m++)
+            for (int monthIndex = 0; monthIndex < MONTHS.length; monthIndex++)
                 bindRows("Accounts!"
-                             + "EFGHIJKLMNOPQ".charAt(m),
-                     start, prefix + MONTHS[m], "Book Statement Pending Adjusted Difference");
+                                 + "EFGHIJKLMNOPQ".charAt(monthIndex),
+                         start, prefix + MONTHS[monthIndex], "Book Statement Pending Adjusted Difference");
         }
     }
 
@@ -578,15 +584,15 @@ public final class WorkbookNames
      * Associates one opening range with its consolidated support amounts.
      * @param prefix schedule field prefix
      * @param sheet opening worksheet qualifier
-     * @param first first opening position
-     * @param last last opening position
+     * @param firstRow first opening position
+     * @param lastRow last opening position
      * @param column support table amount column
      */
-    private static void bindOpenItem(String prefix, String sheet, int first, int last, String column)
+    private static void bindOpenItem(String prefix, String sheet, int firstRow, int lastRow, String column)
     {
         for (String pair : List.of("B Party", "C Year", "D Reason", "E Type", "F Budget",
                                    "H Detail", "I Settlement", "J Remaining"))
-            bindSeries(prefix + pair.substring(2), sheet + pair.charAt(0), first, last);
+            bindSeries(prefix + pair.substring(2), sheet + pair.charAt(0), firstRow, lastRow);
         bindField(prefix + "OpenTotal", "WorkbookTables!" + column + 9);
         bindSeries(prefix + "OpenAmount", "WorkbookTables!" + column, 13, 1012);
     }
@@ -608,10 +614,10 @@ public final class WorkbookNames
         bindSeries("ReceivableActivity", "Ledger!PK", FIRST_LEDGER_ROW, 608);
         bindSeries("PrepaidActivity", "Ledger!PM", FIRST_LEDGER_ROW, 608);
         bindSeries("OtherAssetActivity", "Ledger!PO", FIRST_LEDGER_ROW, 608);
-        for (int i = 0; i < 4; i++)
+        for (int splitIndex = 0; splitIndex < 4; splitIndex++)
         {
-            String prefix = "Split" + (i + 1);
-            String column = "Ledger!" + "ABCD".charAt(i);
+            String prefix = "Split" + (splitIndex + 1);
+            String column = "Ledger!" + "ABCD".charAt(splitIndex);
             bindSeries(prefix + "Item", column + "L", FIRST_LEDGER_ROW, 608);
             bindSeries(prefix + "Quantity", column + "M", FIRST_LEDGER_ROW, 608);
         }
@@ -634,8 +640,9 @@ public final class WorkbookNames
                  +
                  "CustodyDate Confirmed Returned Notes RemovalApprover RemovalReason Removed AdditionalNotes")
                         .split(" ");
-        for (int i = 0; i < supplies.length; i++)
-            bindSeries("Supply" + supplies[i], "Supplies!" + (char) ('B' + i), 10, 2009);
+        for (int supplyColumnIndex = 0; supplyColumnIndex < supplies.length; supplyColumnIndex++)
+            bindSeries("Supply" + supplies[supplyColumnIndex], "Supplies!" + (char)('B' + supplyColumnIndex),
+                       10, 2009);
         for (String pair : List.of("C Description", "F PurchasedUnits", "G PurchaseCost", "H UnitValue",
                 "K Guardian", "L Email", "M Phone", "N CustodyDate", "O Confirmed", "P Notes",
                 "Q RemovalApprover", "S RemovalReason", "X SoldUnits", "Y Proceeds", "Z CostSold",
@@ -651,12 +658,12 @@ public final class WorkbookNames
     {
         bindField("DepreciationEnabled", "Assets&Inventory!BD2");
 
-        String[] cols = "AN AW AX AY AZ BZ CA CB CC CK CL CM CN CP CQ CR CS CZ DA DB".split(" ");
-        for (int i = 0; i < ASSET_FIELDS.length; i++)
+        String[] assetColumns = "AN AW AX AY AZ BZ CA CB CC CK CL CM CN CP CQ CR CS CZ DA DB".split(" ");
+        for (int assetFieldIndex = 0; assetFieldIndex < ASSET_FIELDS.length; assetFieldIndex++)
         {
-            String col = "Assets&Inventory!" + cols[i];
-            bindField("AssetTotal" + ASSET_FIELDS[i], col + 10);
-            bindSeries("Asset" + ASSET_FIELDS[i], col, 11, 519);
+            String columnPrefix = "Assets&Inventory!" + assetColumns[assetFieldIndex];
+            bindField("AssetTotal" + ASSET_FIELDS[assetFieldIndex], columnPrefix + 10);
+            bindSeries("Asset" + ASSET_FIELDS[assetFieldIndex], columnPrefix, 11, 519);
         }
     }
 
@@ -716,11 +723,11 @@ public final class WorkbookNames
 
     /**
      * Selects the prefix shared by all balances in one account slot.
-     * @param index zero-based bank slot
+     * @param bankIndex zero-based bank slot
      * @return field prefix for that slot
      */
-    static String getBankName(int index)
+    static String getBankName(int bankIndex)
     {
-        return index == 9 ? "Undeposited" : "Bank" + (index + 1);
+        return bankIndex == 9 ? "Undeposited" : "Bank" + (bankIndex + 1);
     }
 }

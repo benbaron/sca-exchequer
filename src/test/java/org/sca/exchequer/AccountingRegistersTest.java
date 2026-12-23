@@ -32,10 +32,10 @@ class AccountingRegistersTest
     /** All four quarters are visible until a period is selected. */
     @Test void verifyTimingAndPeriods()
     {
-        var all = registers.buildTransactionRegister();
-        assertEquals(new BigDecimal("-25"), all.amounts().get("TransactionTotal"));
-        assertEquals(new BigDecimal("-37"), all.amounts().get("TransactionBankTotal"));
-        assertEquals(new BigDecimal("-15"), all.amounts().get("TransactionBudgetTotal"));
+        var allTransactions = registers.buildTransactionRegister();
+        assertEquals(new BigDecimal("-25"), allTransactions.amounts().get("TransactionTotal"));
+        assertEquals(new BigDecimal("-37"), allTransactions.amounts().get("TransactionBankTotal"));
+        assertEquals(new BigDecimal("-15"), allTransactions.amounts().get("TransactionBudgetTotal"));
         input.setProperty("FilterPeriod", "YTD");
         assertEquals(new BigDecimal("-23"),
                      registers.buildTransactionRegister().amounts().get("TransactionTotal"));

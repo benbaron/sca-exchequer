@@ -127,8 +127,8 @@ class ReturnValidationTest
         values.setProperty("FundClosing_1", "63");
         values.setProperty("LedgerFund_1", "Unknown");
         verifyFindings(2, "LedgerFund_1", "LedgerFund_2");
-        for (int i = 1; i <= 4; i++)
-            values.setProperty("LedgerFund_" + i, "general");
+        for (int transactionNumber = 1; transactionNumber <= 4; transactionNumber++)
+            values.setProperty("LedgerFund_" + transactionNumber, "general");
         verifyFindings(0);
     }
 

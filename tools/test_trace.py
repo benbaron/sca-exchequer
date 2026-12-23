@@ -12,7 +12,7 @@ class BackwardTraceTest(unittest.TestCase):
 
     def verify_trace(self,*groups):
         """Expand grouped worksheet coordinates and validate the path without printing its trace."""
-        path=[s+'!'+c for s,cols in groups for c in cols.split()]
+        path=[sheet+'!'+address for sheet,addresses in groups for address in addresses.split()]
         with redirect_stdout(StringIO()):
             self.trace.verify_path(path)
 
@@ -50,7 +50,7 @@ class BackwardTraceTest(unittest.TestCase):
         self.assertIn("Undeposited Checks",self.trace.read_context("Outstanding!AJ54"))
         self.assertIn("Cash",self.trace.read_context("Summary!H14"))
         self.assertIn("Checks",self.trace.read_context("BalanceStmt!I9"))
-        links=' '.join('HS'+str(r) for r in range(76,103))
+        links=' '.join('HS'+str(ledger_row) for ledger_row in range(76,103))
         self.verify_trace(('Outstanding','Q42'),('Ledger',links+' HR103 U103 E103'))
         self.verify_trace(('Outstanding','K42 AC42'),('Ledger','C76 AO76 AH76'))
         self.assertIn('unresolved INDIRECT',self.trace.find_dependencies('Outstanding!AC43')[1])

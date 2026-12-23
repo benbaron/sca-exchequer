@@ -37,7 +37,7 @@ class ConsolidatedReportTest
         assertTrue(result.lines().contains("LastBookReviewDate\t2026-02-14"));
         assertEquals(0, result.amounts().get("ReconciliationDifference").signum());
         assertEquals(0, result.amounts().get("ConsolidatedDifference").signum());
-        assertTrue(result.warnings().stream().anyMatch(w -> w.contains("ReportingQuarter")));
+        assertTrue(result.warnings().stream().anyMatch(warning -> warning.contains("ReportingQuarter")));
     }
 
     /** A final period retains both financial differences and the bank finding. */
@@ -47,12 +47,13 @@ class ConsolidatedReportTest
         input.setProperty("Bank1DecemberStatement", "50.01");
         var result = ConsolidatedReport.buildReport(input::getProperty);
         assertTrue(result.lines().contains("WorkbookReportStatus\tFINAL"));
-        for (String key : new String[]{"ReconciliationDifference", "ConsolidatedDifference"})
+        for (String fieldName : new String[]{"ReconciliationDifference", "ConsolidatedDifference"})
         {
-            assertEquals("0.01", result.amounts().get(key).toPlainString());
-            assertTrue(result.warnings().stream().anyMatch(w -> w.contains(key)));
+            assertEquals("0.01", result.amounts().get(fieldName).toPlainString());
+            assertTrue(result.warnings().stream().anyMatch(warning -> warning.contains(fieldName)));
         }
-        assertTrue(result.warnings().stream().anyMatch(w -> w.contains("Bank1DecemberDifference")));
+        assertTrue(
+                result.warnings().stream().anyMatch(warning -> warning.contains("Bank1DecemberDifference")));
     }
 
     /** A missing review date remains blank and does not inherit a signature date. */
@@ -62,6 +63,6 @@ class ConsolidatedReportTest
         input.setProperty("ExchequerSignedDate", "2026-04-01");
         var result = ConsolidatedReport.buildReport(input::getProperty);
         assertTrue(result.lines().contains("LastBookReviewDate\t"));
-        assertTrue(result.warnings().stream().anyMatch(w -> w.contains("LastBookReviewDate")));
+        assertTrue(result.warnings().stream().anyMatch(warning -> warning.contains("LastBookReviewDate")));
     }
 }

@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Exercises monthly bank balances, review flags and consolidated cash. */
 class BankReportTest
 {
-    private final Properties p = new Properties();
+    private final Properties inputs = new Properties();
 
     /**
      * Loads a fresh copy of the example bank properties before each test.
@@ -20,8 +20,8 @@ class BankReportTest
     {
         try (var input = Files.newBufferedReader(Path.of("examples/bank.txt")))
         {
-            p.load(input);
-            ExchequerCli.normalizeInputs(p);
+            inputs.load(input);
+            ExchequerCli.normalizeInputs(inputs);
         }
     }
 
@@ -32,7 +32,7 @@ class BankReportTest
      */
     private BankReport.BankBalances buildReport()
     {
-        return BankReport.buildReport(p::getProperty);
+        return BankReport.buildReport(inputs::getProperty);
     }
 
     /**
@@ -68,7 +68,7 @@ class BankReportTest
     /** Keeps the review flag set after a one-cent difference disappears by quarter end. */
     @Test void verifyPriorFailureCannotDisappearAtQuarterEnd()
     {
-        p.setProperty("Bank1FebruaryStatement", "89.99");
+        inputs.setProperty("Bank1FebruaryStatement", "89.99");
         assertAmount("Bank1FebruaryDifference", "0.01");
         assertAmount("Bank1Difference", "0");
         assertAmount("Bank1Review", "1");
@@ -79,13 +79,13 @@ class BankReportTest
     /** Distinguishes an explicit zero balance from missing input and checks date diagnostics. */
     @Test void verifyZeroIsDistinctFromMissing()
     {
-        p.remove("Bank1JanuaryStatement");
+        inputs.remove("Bank1JanuaryStatement");
         assertTrue(assertThrows(IllegalArgumentException.class, this::buildReport)
                            .getMessage()
                            .contains("Bank1JanuaryStatement"));
-        p.setProperty("Bank1JanuaryStatement", "0");
+        inputs.setProperty("Bank1JanuaryStatement", "0");
         assertAmount("Bank1JanuaryDifference", "90");
-        p.setProperty("LedgerClearingDate_1", "not cashed");
+        inputs.setProperty("LedgerClearingDate_1", "not cashed");
         assertTrue(assertThrows(IllegalArgumentException.class, this::buildReport)
                            .getMessage()
                            .contains("LedgerClearingDate_1"));
@@ -97,9 +97,9 @@ class BankReportTest
      */
     @Test void verifyRequireExplicitNoncurrentTiming()
     {
-        p.setProperty("LedgerBankTiming_1", "Future");
+        inputs.setProperty("LedgerBankTiming_1", "Future");
         assertThrows(IllegalArgumentException.class, this::buildReport);
-        p.setProperty("FutureTiming", "Future");
+        inputs.setProperty("FutureTiming", "Future");
         assertAmount("Bank1FebruaryPending", "0");
     }
 
@@ -109,19 +109,19 @@ class BankReportTest
      */
     @Test void verifySeparateBankAndSingleOpeningReversal()
     {
-        p.setProperty("AccountName_2", "Reserve");
-        p.setProperty("Bank2InitialStatement", "500");
-        p.setProperty("Bank2InitialBook", "490");
+        inputs.setProperty("AccountName_2", "Reserve");
+        inputs.setProperty("Bank2InitialStatement", "500");
+        inputs.setProperty("Bank2InitialBook", "490");
         for (String month : WorkbookNames.getMonths().subList(1, 4))
-            p.setProperty("Bank2" + month + "Statement", "500");
-        p.setProperty("CarryAccount_2", "Reserve");
-        p.setProperty("CarryAmount_2", "-10");
-        p.setProperty("CarryReversalDate_2", "2026-02-01");
+            inputs.setProperty("Bank2" + month + "Statement", "500");
+        inputs.setProperty("CarryAccount_2", "Reserve");
+        inputs.setProperty("CarryAmount_2", "-10");
+        inputs.setProperty("CarryReversalDate_2", "2026-02-01");
         assertAmount("Bank2JanuaryBook", "490");
         assertAmount("Bank2FebruaryBook", "500");
         assertAmount("Bank2Difference", "0");
         assertAmount("Bank1Difference", "0");
-        assertTrue(buildReport().warnings().stream().anyMatch(s -> s.contains("once")));
+        assertTrue(buildReport().warnings().stream().anyMatch(warning -> warning.contains("once")));
     }
 
     /**
@@ -130,25 +130,25 @@ class BankReportTest
      */
     @Test void verifyClearedPaymentReversesOnlyOnReversalDate()
     {
-        p.setProperty("LedgerClearingDate_1", "2026-02-28");
-        p.setProperty("LedgerReversalDate_1", "2026-03-31");
-        p.setProperty("Bank1FebruaryStatement", "65");
-        p.setProperty("Bank1MarchStatement", "90");
+        inputs.setProperty("LedgerClearingDate_1", "2026-02-28");
+        inputs.setProperty("LedgerReversalDate_1", "2026-03-31");
+        inputs.setProperty("Bank1FebruaryStatement", "65");
+        inputs.setProperty("Bank1MarchStatement", "90");
         assertAmount("Bank1FebruaryBook", "65");
         assertAmount("Bank1MarchBook", "90");
         assertAmount("Bank1Review", "0");
-        p.remove("LedgerClearingDate_1");
+        inputs.remove("LedgerClearingDate_1");
         assertThrows(IllegalArgumentException.class, this::buildReport);
     }
 
     /** Checks quarter-specific statement columns and account routing. */
     @Test void verifyEveryQuarterUsesItsOwnMonthAndBank()
     {
-        p.setProperty("ReportingQuarter", "4");
+        inputs.setProperty("ReportingQuarter", "4");
         for (String month : WorkbookNames.getMonths().subList(4, 13))
-            p.setProperty("Bank1" + month + "Statement", "65");
+            inputs.setProperty("Bank1" + month + "Statement", "65");
         assertAmount("Bank1DecemberDifference", "0");
-        p.setProperty("LedgerAccount_1", "Unknown");
+        inputs.setProperty("LedgerAccount_1", "Unknown");
         assertThrows(IllegalArgumentException.class, this::buildReport);
     }
 
@@ -158,12 +158,12 @@ class BankReportTest
      */
     @Test void verifyOffsettingDifferencesKeepBothFlagsAndOriginalBankSlots()
     {
-        p.setProperty("Bank1MarchStatement", "64");
-        p.setProperty("AccountName_9", "Savings");
-        for (String key : java.util.List.of("Bank9InitialStatement", "Bank9InitialBook",
-                                            "Bank9JanuaryStatement", "Bank9FebruaryStatement"))
-            p.setProperty(key, "10");
-        p.setProperty("Bank9MarchStatement", "11");
+        inputs.setProperty("Bank1MarchStatement", "64");
+        inputs.setProperty("AccountName_9", "Savings");
+        for (String fieldName : java.util.List.of("Bank9InitialStatement", "Bank9InitialBook",
+                                                  "Bank9JanuaryStatement", "Bank9FebruaryStatement"))
+            inputs.setProperty(fieldName, "10");
+        inputs.setProperty("Bank9MarchStatement", "11");
         var cells = buildReport().cells();
         assertEquals(1, cells.get("BankDifference_1").signum());
         assertEquals(-1, cells.get("BankDifference_9").signum());
@@ -177,17 +177,17 @@ class BankReportTest
     /** Checks the adjusted Bank4ReportedBalance link while retaining the original statement amount. */
     @Test void verifyFourthBankShowsTemplateAdjustmentWithoutChangingStatement()
     {
-        p.setProperty("AccountName_4", p.remove("AccountName_1").toString());
+        inputs.setProperty("AccountName_4", inputs.remove("AccountName_1").toString());
         for (String field : java.util.List.of("InitialStatement", "InitialBook", "JanuaryStatement",
                                               "FebruaryStatement", "MarchStatement"))
-            p.setProperty("Bank4" + field, p.remove("Bank1" + field).toString());
-        p.remove("LedgerClearingDate_1");
-        p.setProperty("Bank4MarchStatement", "90");
+            inputs.setProperty("Bank4" + field, inputs.remove("Bank1" + field).toString());
+        inputs.remove("LedgerClearingDate_1");
+        inputs.setProperty("Bank4MarchStatement", "90");
         var report = buildReport();
         assertAmount("Bank4MarchStatement", "90");
         assertAmount("Bank4ReportedBalance", "65");
         assertEquals(report.cells().get("Bank4ReportedBalance"), report.cells().get("BankClosing_4"));
-        assertTrue(report.warnings().stream().anyMatch(w -> w.contains("Bank4ReportedBalance")));
+        assertTrue(report.warnings().stream().anyMatch(warning -> warning.contains("Bank4ReportedBalance")));
     }
 
     /**
@@ -196,15 +196,15 @@ class BankReportTest
      */
     @Test void verifyUndepositedActivityStaysSeparateFromReportedBalance()
     {
-        p.setProperty("AccountName_10", "Undeposited");
-        p.setProperty("CarryAccount_2", "Undeposited");
-        p.setProperty("CarryAmount_2", "12");
-        p.setProperty("CarryClearingDate_2", "2026-02-01");
-        p.setProperty("LedgerAccount_2", "Undeposited");
-        p.setProperty("LedgerIssueDate_2", "2026-01-31");
-        p.setProperty("LedgerBankTiming_2", "Now");
-        p.setProperty("Split1Amount_2", "8");
-        p.setProperty("LedgerClearingDate_2", "2026-03-31");
+        inputs.setProperty("AccountName_10", "Undeposited");
+        inputs.setProperty("CarryAccount_2", "Undeposited");
+        inputs.setProperty("CarryAmount_2", "12");
+        inputs.setProperty("CarryClearingDate_2", "2026-02-01");
+        inputs.setProperty("LedgerAccount_2", "Undeposited");
+        inputs.setProperty("LedgerIssueDate_2", "2026-01-31");
+        inputs.setProperty("LedgerBankTiming_2", "Now");
+        inputs.setProperty("Split1Amount_2", "8");
+        inputs.setProperty("LedgerClearingDate_2", "2026-03-31");
         assertAmount("UndepositedJanuaryBook", "20");
         assertAmount("UndepositedJanuaryStatement", "8");
         assertAmount("UndepositedFebruaryStatement", "20");
@@ -212,7 +212,7 @@ class BankReportTest
         var cells = buildReport().cells();
         assertEquals(0, cells.get("BankClosing_10").signum());
         assertEquals(0, cells.get("AllBanksClosing").compareTo(new BigDecimal("65")));
-        p.setProperty("UndepositedReportedBalance", "4");
+        inputs.setProperty("UndepositedReportedBalance", "4");
         assertEquals(0, buildReport().cells().get("AllBanksClosing").compareTo(new BigDecimal("69")));
         assertFalse(buildReport().cells().containsKey("BankDifference_10"));
     }
@@ -220,14 +220,14 @@ class BankReportTest
     /** Checks that a September reversal removes the opening amount through December. */
     @Test void verifyReversalRemovesOpeningFundsInSeptember()
     {
-        p.clear();
-        p.setProperty("ReportingYear", "2026");
-        p.setProperty("ReportingQuarter", "4");
-        p.setProperty("CurrentTiming", "Now");
-        p.setProperty("AccountName_10", "Cash");
-        p.setProperty("CarryAccount_20", "Cash");
-        p.setProperty("CarryAmount_20", "15");
-        p.setProperty("CarryReversalDate_20", "2026-09-30");
+        inputs.clear();
+        inputs.setProperty("ReportingYear", "2026");
+        inputs.setProperty("ReportingQuarter", "4");
+        inputs.setProperty("CurrentTiming", "Now");
+        inputs.setProperty("AccountName_10", "Cash");
+        inputs.setProperty("CarryAccount_20", "Cash");
+        inputs.setProperty("CarryAmount_20", "15");
+        inputs.setProperty("CarryReversalDate_20", "2026-09-30");
         assertAmount("UndepositedAugustPending", "15");
         assertAmount("UndepositedSeptemberBook", "0");
         assertAmount("UndepositedDecemberBook", "0");
@@ -239,9 +239,9 @@ class BankReportTest
     /** Supplies distinct interest labels and marks the first bank as non-interest bearing. */
     private void configureLabels()
     {
-        p.setProperty("InterestNo", "No");
-        p.setProperty("InterestYes", "Yes");
-        p.setProperty("Bank1InterestFlag", "no");
+        inputs.setProperty("InterestNo", "No");
+        inputs.setProperty("InterestYes", "Yes");
+        inputs.setProperty("Bank1InterestFlag", "no");
     }
 
     /**
@@ -251,22 +251,23 @@ class BankReportTest
     @Test void verifyCategoriesUseStatementOpeningAndPreserveSparseSlots()
     {
         configureLabels();
-        p.setProperty("AccountName_3", "Savings");
-        p.setProperty("Bank3InterestFlag", "YES");
-        for (String key : java.util.List.of("Bank3InitialStatement", "Bank3InitialBook",
-                                            "Bank3JanuaryStatement", "Bank3FebruaryStatement"))
-            p.setProperty(key, "30");
-        p.setProperty("Bank3MarchStatement", "32.125");
-        p.setProperty("AccountOpening_10", "5");
-        p.setProperty("UndepositedReportedBalance", "3");
-        p.setProperty("UndepositedInterestFlag", "No");
+        inputs.setProperty("AccountName_3", "Savings");
+        inputs.setProperty("Bank3InterestFlag", "YES");
+        for (String fieldName : java.util.List.of("Bank3InitialStatement", "Bank3InitialBook",
+                                                  "Bank3JanuaryStatement", "Bank3FebruaryStatement"))
+            inputs.setProperty(fieldName, "30");
+        inputs.setProperty("Bank3MarchStatement", "32.125");
+        inputs.setProperty("AccountOpening_10", "5");
+        inputs.setProperty("UndepositedReportedBalance", "3");
+        inputs.setProperty("UndepositedInterestFlag", "No");
         var cells = buildReport().cells();
         var expected = java.util.Map.of("OpeningNonInterestCash", "105", "ClosingNonInterestCash", "68",
                                         "ChangeNonInterestCash", "-37", "OpeningInterestBearingCash", "30",
                                         "ClosingInterestBearingCash", "32.125", "ChangeInterestBearingCash",
                                         "2.13", "AllBanksOpening", "135", "AllBanksClosing", "100.125");
         expected.forEach(
-                (key, value) -> assertEquals(0, cells.get(key).compareTo(new BigDecimal(value)), key));
+                (fieldName,
+                 value) -> assertEquals(0, cells.get(fieldName).compareTo(new BigDecimal(value)), fieldName));
         assertEquals(cells.get("AllBanksOpening"), cells.get("OpeningBankTotal"));
         assertEquals(cells.get("AllBanksClosing"), cells.get("ClosingBankTotal"));
     }
@@ -276,15 +277,15 @@ class BankReportTest
     {
         assertFalse(buildReport().cells().containsKey("OpeningBankTotal"));
         configureLabels();
-        p.setProperty("InterestYes", "NO");
+        inputs.setProperty("InterestYes", "NO");
         assertThrows(IllegalArgumentException.class, this::buildReport);
         configureLabels();
-        p.setProperty("Bank1InterestFlag", "unknown");
+        inputs.setProperty("Bank1InterestFlag", "unknown");
         assertTrue(assertThrows(IllegalArgumentException.class, this::buildReport)
                            .getMessage()
                            .contains("Bank1InterestFlag"));
         configureLabels();
-        p.setProperty("AccountOpening_10", "1");
+        inputs.setProperty("AccountOpening_10", "1");
         assertTrue(assertThrows(IllegalArgumentException.class, this::buildReport)
                            .getMessage()
                            .contains("UndepositedInterestFlag"));
@@ -297,11 +298,11 @@ class BankReportTest
      */
     private void loadCashExample() throws Exception
     {
-        p.clear();
+        inputs.clear();
         try (var input = Files.newBufferedReader(Path.of("examples/cash.txt")))
         {
-            p.load(input);
-            ExchequerCli.normalizeInputs(p);
+            inputs.load(input);
+            ExchequerCli.normalizeInputs(inputs);
         }
     }
 
@@ -320,9 +321,10 @@ class BankReportTest
                                         "ClosingNonInterestCash", "65", "ClosingCashSubtotal", "63",
                                         "ClosingCash", "63", "ChangeCash", "-27");
         expected.forEach(
-                (key, value) -> assertEquals(0, cells.get(key).compareTo(new BigDecimal(value)), key));
+                (fieldName,
+                 value) -> assertEquals(0, cells.get(fieldName).compareTo(new BigDecimal(value)), fieldName));
         assertEquals(0, cells.get("Bank1MarchBook").compareTo(cells.get("ClosingCash")));
-        p.setProperty("LedgerClearingDate_2", "2026-03-31");
+        inputs.setProperty("LedgerClearingDate_2", "2026-03-31");
         assertEquals(0, buildReport().cells().get("ClosingOutstandingPayments").signum());
     }
 
@@ -335,13 +337,13 @@ class BankReportTest
     @Test void verifyExcludedMovementsStayOutOfTheCashRegister() throws Exception
     {
         loadCashExample();
-        p.setProperty("Split1Expense_2", "InternalOut");
-        p.setProperty("Split1Revenue_3", "InternalIn");
-        p.setProperty("Split1Expense_4", "BadDebt");
+        inputs.setProperty("Split1Expense_2", "InternalOut");
+        inputs.setProperty("Split1Revenue_3", "InternalIn");
+        inputs.setProperty("Split1Expense_4", "BadDebt");
         var cells = buildReport().cells();
         assertFalse(cells.containsKey("RegisterSourceRow_1"));
         assertEquals(0, cells.get("ClosingCash").compareTo(new BigDecimal("65")));
-        p.remove("ExpenseLabelBadDebt");
+        inputs.remove("ExpenseLabelBadDebt");
         assertTrue(assertThrows(IllegalArgumentException.class, this::buildReport)
                            .getMessage()
                            .contains("ExpenseLabelBadDebt"));

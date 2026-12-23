@@ -65,7 +65,8 @@ class OpenItemSchedulesTest
         assertEquals(new BigDecimal("14"), buildReport().amounts().get("PayableOpenTotal"));
         input.setProperty("LedgerBudgetItem_8", "Other");
         assertEquals(new BigDecimal("6"), buildReport().amounts().get("PayableOpenDifference"));
-        assertTrue(buildReport().warnings().stream().anyMatch(w -> w.contains("LedgerBudgetItem_8")));
+        assertTrue(buildReport().warnings().stream().anyMatch(
+                warning -> warning.contains("LedgerBudgetItem_8")));
     }
 
     /** A settlement after the cutoff leaves both prior balances untouched. */

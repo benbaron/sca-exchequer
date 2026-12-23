@@ -111,10 +111,12 @@ final class OutstandingItems
         {
             var event = item.reversed() != null ? item.reversed() : item.cleared();
             boolean resolved = event != null && !event.isAfter(cutoff);
-            var old = totals.get(item.classifyItem());
+            var previousTotals = totals.get(item.classifyItem());
             totals.put(item.classifyItem(),
-                       new MovementTotals(old.opening().add(item.amount()),
-                                  resolved ? old.resolved().add(item.amount()) : old.resolved(), ZERO));
+                       new MovementTotals(previousTotals.opening().add(item.amount()),
+                                          resolved ? previousTotals.resolved().add(item.amount())
+                                                   : previousTotals.resolved(),
+                                          ZERO));
             if (resolved && item.reversed() != null)
             {
                 if (item.amount().signum() < 0)
@@ -137,9 +139,10 @@ final class OutstandingItems
                 throw new IllegalArgumentException("Review uncleared reversal for ledger row " +
                                                    movement.sourceRow());
             selected.add(movement);
-            var old = totals.get(item.classifyItem());
+            var previousTotals = totals.get(item.classifyItem());
             totals.put(item.classifyItem(),
-                       new MovementTotals(old.opening(), old.resolved(), old.additions().add(item.amount())));
+                       new MovementTotals(previousTotals.opening(), previousTotals.resolved(),
+                                          previousTotals.additions().add(item.amount())));
         }
         return new OutstandingRegister(Map.copyOf(totals), List.copyOf(selected), payments, receipts);
     }

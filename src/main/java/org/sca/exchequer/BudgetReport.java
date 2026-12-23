@@ -23,10 +23,10 @@ final class BudgetReport
      * receipts from spending. A single listing absorbs both signs.
      *
      * @param source annual plans and ledger classifications
-     * @param out calculated ledger and statement amounts, extended with budget results
+     * @param calculatedAmounts calculated ledger and statement amounts, extended with budget results
      * @param warnings items needing review before closing
      */
-    static void calculateBudget(AccountingSchedules source, Map<String, BigDecimal> out,
+    static void calculateBudget(AccountingSchedules source, Map<String, BigDecimal> calculatedAmounts,
                                 List<String> warnings)
     {
         var income = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
@@ -38,31 +38,35 @@ final class BudgetReport
         {
             var names = REVENUE.contains(section) ? income : costs;
             String prefix = "Budget" + section;
-            for (String key : getFields(prefix + "Name"))
+            for (String fieldName : getFields(prefix + "Name"))
             {
-                String name = source.readText(key);
+                String name = source.readText(fieldName);
                 if (!name.isBlank() && !names.add(name))
-                    throw new IllegalArgumentException("Duplicate budget item at " + key);
+                    throw new IllegalArgumentException("Duplicate budget item at " + fieldName);
             }
-            for (String key : getFields(prefix + "PlanLine"))
-                enabled |= !source.readText(key).isEmpty();
+            for (String fieldName : getFields(prefix + "PlanLine"))
+                enabled |= !source.readText(fieldName).isEmpty();
         }
         var receipts = new TreeMap<String, BigDecimal>(String.CASE_INSENSITIVE_ORDER);
         var spending = new TreeMap<String, BigDecimal>(String.CASE_INSENSITIVE_ORDER);
-        for (int i = 0; i < getFields("LedgerBudgetItem").size(); i++)
+        for (int transactionIndex = 0; transactionIndex < getFields("LedgerBudgetItem").size();
+             transactionIndex++)
         {
-            if (out.get(getFields("LedgerInPeriod").get(i)).signum() == 0
-                    || out.get(getFields("LedgerCurrentRecognition").get(i)).signum() == 0)
+            if (calculatedAmounts.get(getFields("LedgerInPeriod").get(transactionIndex)).signum() == 0 ||
+                calculatedAmounts.get(getFields("LedgerCurrentRecognition").get(transactionIndex)).signum() ==
+                        0)
                 continue;
-            String key = getFields("LedgerBudgetItem").get(i);
-            String name = source.readText(key);
+            String budgetItemField = getFields("LedgerBudgetItem").get(transactionIndex);
+            String name = source.readText(budgetItemField);
             if (!name.isEmpty() && !income.contains(name) && !costs.contains(name))
-                warnings.add("Unknown " + key);
+                warnings.add("Unknown " + budgetItemField);
             enabled |= !name.isEmpty();
-            boolean active = out.get(getFields("LedgerActive").get(i)).signum() != 0;
-            for (int part = 1; part <= 4; part++)
+            boolean active =
+                    calculatedAmounts.get(getFields("LedgerActive").get(transactionIndex)).signum() != 0;
+            for (int splitNumber = 1; splitNumber <= 4; splitNumber++)
             {
-                var amount = out.get(getFields("Split" + part + "Signed").get(i));
+                var amount = calculatedAmounts.get(
+                        getFields("Split" + splitNumber + "Signed").get(transactionIndex));
                 if (amount.signum() > 0)
                     receipts.merge(name, amount, BigDecimal::add);
                 else if (active)
@@ -77,11 +81,12 @@ final class BudgetReport
             String prefix = "Budget" + section;
             var plan = ZERO;
             var actual = ZERO;
-            for (int i = 0; i < getFields(prefix + "Name").size(); i++)
+            for (int budgetLineIndex = 0; budgetLineIndex < getFields(prefix + "Name").size();
+                 budgetLineIndex++)
             {
-                String key = getFields(prefix + "Name").get(i);
-                String name = source.readText(key);
-                var target = source.readNumber(getFields(prefix + "PlanLine").get(i));
+                String fieldName = getFields(prefix + "Name").get(budgetLineIndex);
+                String name = source.readText(fieldName);
+                var target = source.readNumber(getFields(prefix + "PlanLine").get(budgetLineIndex));
                 var value = ZERO;
                 if (!name.isBlank())
                 {
@@ -90,87 +95,95 @@ final class BudgetReport
                         value = value.subtract((revenue ? spending : receipts).getOrDefault(name, ZERO));
                 }
                 else if (target.signum() != 0)
-                    warnings.add("Missing " + key);
+                    warnings.add("Missing " + fieldName);
                 plan = plan.add(target);
                 actual = actual.add(value);
-                compareWithPlan(out, prefix, "Line_" + (i + 1), target, value, revenue);
+                compareWithPlan(calculatedAmounts, prefix, "Line_" + (budgetLineIndex + 1), target, value,
+                                revenue);
             }
-            compareWithPlan(out, prefix, "", plan, actual, revenue);
+            compareWithPlan(calculatedAmounts, prefix, "", plan, actual, revenue);
         }
         for (String metric : List.of("Plan", "Actual", "Variance"))
         {
-            var unrestricted = out.get("BudgetEvent" + metric).add(out.get("BudgetGeneral" + metric));
-            var revenue = unrestricted.add(out.get("BudgetRestricted" + metric));
-            var expense = EXPENSE.stream().map(s -> out.get("Budget" + s + metric))
-                    .reduce(ZERO, BigDecimal::add);
-            out.put("BudgetUnrestricted" + metric, unrestricted);
-            out.put("BudgetRevenue" + metric, revenue);
-            out.put("BudgetExpense" + metric, expense);
-            out.put("BudgetNet" + metric, revenue.subtract(expense));
+            var unrestricted = calculatedAmounts.get("BudgetEvent" + metric)
+                                       .add(calculatedAmounts.get("BudgetGeneral" + metric));
+            var revenue = unrestricted.add(calculatedAmounts.get("BudgetRestricted" + metric));
+            var expense =
+                    EXPENSE.stream()
+                            .map(expenseSection -> calculatedAmounts.get("Budget" + expenseSection + metric))
+                            .reduce(ZERO, BigDecimal::add);
+            calculatedAmounts.put("BudgetUnrestricted" + metric, unrestricted);
+            calculatedAmounts.put("BudgetRevenue" + metric, revenue);
+            calculatedAmounts.put("BudgetExpense" + metric, expense);
+            calculatedAmounts.put("BudgetNet" + metric, revenue.subtract(expense));
         }
         for (String group : List.of("Unrestricted", "Revenue", "Expense", "Net"))
-            calculateRate(out, "Budget" + group, "");
-        out.put("BudgetNetActualLessPlan", out.get("BudgetNetActual").subtract(out.get("BudgetNetPlan")));
-        groupEventTransactions(source, out, warnings);
+            calculateRate(calculatedAmounts, "Budget" + group, "");
+        calculatedAmounts.put(
+                "BudgetNetActualLessPlan",
+                calculatedAmounts.get("BudgetNetActual").subtract(calculatedAmounts.get("BudgetNetPlan")));
+        groupEventTransactions(source, calculatedAmounts, warnings);
         var unassigned = receipts.getOrDefault("", ZERO).subtract(spending.getOrDefault("", ZERO));
-        out.put("BudgetUnassigned", unassigned);
-        reconcileBudget(out, warnings);
+        calculatedAmounts.put("BudgetUnassigned", unassigned);
+        reconcileBudget(calculatedAmounts, warnings);
     }
 
     /**
      * Measures revenue above plan or spending below plan.
-     * @param out destination for the comparison
+     * @param calculatedAmounts destination for the comparison
      * @param prefix named section
      * @param suffix line identifier or empty for a subtotal
      * @param plan annual target
      * @param actual recognized amount
      * @param revenue true for a revenue section
      */
-    private static void compareWithPlan(Map<String, BigDecimal> out, String prefix, String suffix,
-                                BigDecimal plan, BigDecimal actual, boolean revenue)
+    private static void compareWithPlan(Map<String, BigDecimal> calculatedAmounts, String prefix,
+                                        String suffix, BigDecimal plan, BigDecimal actual, boolean revenue)
     {
-        out.put(prefix + "Plan" + suffix, plan);
-        out.put(prefix + "Actual" + suffix, actual);
-        out.put(prefix + "Variance" + suffix, revenue ? actual.subtract(plan) : plan.subtract(actual));
-        calculateRate(out, prefix, suffix);
+        calculatedAmounts.put(prefix + "Plan" + suffix, plan);
+        calculatedAmounts.put(prefix + "Actual" + suffix, actual);
+        calculatedAmounts.put(prefix + "Variance" + suffix,
+                              revenue ? actual.subtract(plan) : plan.subtract(actual));
+        calculateRate(calculatedAmounts, prefix, suffix);
     }
 
     /**
      * Calculates a fractional variance with the workbook's zero denominator fallback.
-     * @param out named amounts and destination for the fraction
+     * @param calculatedAmounts named amounts and destination for the fraction
      * @param prefix budget group
      * @param suffix line identifier or empty for a subtotal
      */
-    private static void calculateRate(Map<String, BigDecimal> out, String prefix, String suffix)
+    private static void calculateRate(Map<String, BigDecimal> calculatedAmounts, String prefix, String suffix)
     {
-        var plan = out.get(prefix + "Plan" + suffix);
-        var variance = out.get(prefix + "Variance" + suffix);
-        out.put(prefix + "Rate" + suffix,
-                plan.signum() == 0 ? ZERO : variance.divide(plan, MathContext.DECIMAL64));
+        var plan = calculatedAmounts.get(prefix + "Plan" + suffix);
+        var variance = calculatedAmounts.get(prefix + "Variance" + suffix);
+        calculatedAmounts.put(prefix + "Rate" + suffix,
+                              plan.signum() == 0 ? ZERO : variance.divide(plan, MathContext.DECIMAL64));
     }
 
     /**
      * Bridges signed budget activity to the change in net worth using statement adjustments.
-     * @param out statement and budget results
+     * @param calculatedAmounts statement and budget results
      * @param warnings destination for unexplained differences
      */
-    private static void reconcileBudget(Map<String, BigDecimal> out, List<String> warnings)
+    private static void reconcileBudget(Map<String, BigDecimal> calculatedAmounts, List<String> warnings)
     {
-        var before = out.get("BudgetNetActual").add(out.get("BudgetUnassigned"));
-        var adjustment = out.get("IncomeOtherIncome");
+        var netBeforeAdjustments =
+                calculatedAmounts.get("BudgetNetActual").add(calculatedAmounts.get("BudgetUnassigned"));
+        var adjustment = calculatedAmounts.get("IncomeOtherIncome");
         for (String item : List.of("Advance", "SecurityDeposit", "TaxRemitted", "Equipment", "Inventory"))
-            adjustment = adjustment.add(out.get("CategoryTotal" + item));
+            adjustment = adjustment.add(calculatedAmounts.get("CategoryTotal" + item));
         for (String item : List.of("RevenueAdvanceReturned", "RevenueDepositReturned", "RevenueTaxCollected",
                 "IncomeInventorySalesCost", "IncomeOtherSalesCost", "ReceiptReversal",
                 "ExpenseDepreciation", "ExpenseAssetDisposals"))
-            adjustment = adjustment.subtract(out.get(item));
-        var adjusted = before.add(adjustment);
+            adjustment = adjustment.subtract(calculatedAmounts.get(item));
+        var adjusted = netBeforeAdjustments.add(adjustment);
         var difference = StatementCalculations.roundToCents(adjusted).subtract(
-                StatementCalculations.roundToCents(out.get("ChangeNetWorth")));
-        out.put("BudgetBeforeAdjustments", before);
-        out.put("BudgetAdjustments", adjustment);
-        out.put("BudgetAdjustedNet", adjusted);
-        out.put("BudgetDifference", difference);
+                StatementCalculations.roundToCents(calculatedAmounts.get("ChangeNetWorth")));
+        calculatedAmounts.put("BudgetBeforeAdjustments", netBeforeAdjustments);
+        calculatedAmounts.put("BudgetAdjustments", adjustment);
+        calculatedAmounts.put("BudgetAdjustedNet", adjusted);
+        calculatedAmounts.put("BudgetDifference", difference);
         if (difference.signum() != 0)
             warnings.add("BudgetDifference " + difference);
     }
@@ -181,52 +194,57 @@ final class BudgetReport
      * not apply the budget's quarter or reversal filters to these amounts.
      *
      * @param source ledger labels and event names
-     * @param out signed splits and destination for event totals
+     * @param calculatedAmounts signed splits and destination for event totals
      * @param warnings unresolved payment channels
      * @return contributing split names by event and channel net
      */
-    static Map<String, StringJoiner>
-    groupEventTransactions(AccountingSchedules source, Map<String, BigDecimal> out, List<String> warnings)
+    static Map<String, StringJoiner> groupEventTransactions(AccountingSchedules source,
+                                                            Map<String, BigDecimal> calculatedAmounts,
+                                                            List<String> warnings)
     {
         var sources = new LinkedHashMap<String, StringJoiner>();
         var events = new TreeMap<String, Integer>(String.CASE_INSENSITIVE_ORDER);
         var merchants = new TreeMap<String, Integer>(String.CASE_INSENSITIVE_ORDER);
         merchants.put("", 0);
-        for (int i = 0; i < getFields("BudgetEventName").size(); i++)
+        for (int eventIndex = 0; eventIndex < getFields("BudgetEventName").size(); eventIndex++)
         {
-            String name = source.readText(getFields("BudgetEventName").get(i));
-            if (!name.isBlank() && events.putIfAbsent(name, i + 1) != null)
+            String name = source.readText(getFields("BudgetEventName").get(eventIndex));
+            if (!name.isBlank() && events.putIfAbsent(name, eventIndex + 1) != null)
                 throw new IllegalArgumentException("Duplicate budget event at " +
-                                                   getFields("BudgetEventName").get(i));
+                                                   getFields("BudgetEventName").get(eventIndex));
         }
-        for (int i = 0; i < getFields("EventMerchant").size(); i++)
+        for (int merchantIndex = 0; merchantIndex < getFields("EventMerchant").size(); merchantIndex++)
         {
-            String key = getFields("EventMerchant").get(i);
-            String name = source.readText(key);
-            if (!name.isBlank() && merchants.putIfAbsent(name, i + 1) != null)
-                throw new IllegalArgumentException("Duplicate " + key);
+            String merchantField = getFields("EventMerchant").get(merchantIndex);
+            String name = source.readText(merchantField);
+            if (!name.isBlank() && merchants.putIfAbsent(name, merchantIndex + 1) != null)
+                throw new IllegalArgumentException("Duplicate " + merchantField);
         }
-        for (int i = 0; i < getFields("LedgerBudgetItem").size(); i++)
+        for (int transactionIndex = 0; transactionIndex < getFields("LedgerBudgetItem").size();
+             transactionIndex++)
         {
-            Integer event = events.get(source.readText(getFields("LedgerBudgetItem").get(i)));
+            Integer event = events.get(source.readText(getFields("LedgerBudgetItem").get(transactionIndex)));
             if (event == null)
                 continue;
-            String key = getFields("LedgerCardMerchant").get(i);
-            Integer merchant = merchants.get(source.readText(key));
+            String cardMerchantField = getFields("LedgerCardMerchant").get(transactionIndex);
+            Integer merchant = merchants.get(source.readText(cardMerchantField));
             if (merchant == null)
-                warnings.add("Unknown " + key);
+                warnings.add("Unknown " + cardMerchantField);
             String channel = merchant == null ? "Unassigned" : "Channel" + merchant;
-            boolean current = out.get(getFields("LedgerCurrentRecognition").get(i)).signum() != 0;
-            for (int part = 1; part <= 4; part++)
+            boolean recognizedNow =
+                    calculatedAmounts.get(getFields("LedgerCurrentRecognition").get(transactionIndex))
+                            .signum() != 0;
+            for (int splitNumber = 1; splitNumber <= 4; splitNumber++)
             {
-                String split = "Split" + part;
-                var amount = out.get(getFields(split + "Signed").get(i));
+                String split = "Split" + splitNumber;
+                var amount = calculatedAmounts.get(getFields(split + "Signed").get(transactionIndex));
                 if (amount.signum() == 0)
                     continue;
-                String expense = getFields(split + "Expense").get(i);
+                String expense = getFields(split + "Expense").get(transactionIndex);
                 String metric;
-                if (current &&
-                    source.matchesSetting(getFields(split + "Revenue").get(i), "RevenueLabelEvents"))
+                if (recognizedNow &&
+                    source.matchesSetting(getFields(split + "Revenue").get(transactionIndex),
+                                          "RevenueLabelEvents"))
                     metric = "Receipts";
                 else if (source.matchesSetting(expense, "ExpenseLabelMerchantFees"))
                     metric = "Fees";
@@ -235,11 +253,11 @@ final class BudgetReport
                 else
                     continue;
                 sources.computeIfAbsent("Event" + channel + "Net_" + event, ignored -> new StringJoiner(", "))
-                        .add(getFields(split + "Amount").get(i));
+                        .add(getFields(split + "Amount").get(transactionIndex));
                 for (String prefix : List.of("Event", "Event" + channel))
                 {
-                    out.merge(prefix + metric + "_" + event, amount, BigDecimal::add);
-                    out.merge(prefix + "Net_" + event, amount, BigDecimal::add);
+                    calculatedAmounts.merge(prefix + metric + "_" + event, amount, BigDecimal::add);
+                    calculatedAmounts.merge(prefix + "Net_" + event, amount, BigDecimal::add);
                 }
             }
         }
