@@ -1,5 +1,7 @@
 # First Jakarta comparison
 
+See the [updated field mapping](JAKARTA-MAPPING.md) for the later source review and report destinations.
+
 Use a single authorized company snapshot to reproduce one calendar quarter's
 year-to-date return. Keep the posted journal and supporting records in
 Jakarta/H2. This is a source review and a proposed integration test.

@@ -2,7 +2,7 @@
 
 Independent reference model for the 2026-03 workbook. This tool has no database connection.
 
-Start with the [20-sheet audit](docs/COVERAGE.md) and the [Jakarta comparison plan](docs/JAKARTA-COMPARISON.md).
+Start with the [20-sheet audit](docs/COVERAGE.md), the [Jakarta field mapping](docs/JAKARTA-MAPPING.md) and the [comparison plan](docs/JAKARTA-COMPARISON.md).
 
 ## Use accounting names
 
