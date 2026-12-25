@@ -1,11 +1,13 @@
 # From Jakarta postings to the SCA return
 
+The [Q1 comparison and output review](JAKARTA-OUTPUT-GAPS.md) now exercises the synthetic cash and inventory case.
+
 [Filterable field catalog](jakarta-fields.tsv) · [Synthetic comparison procedure](JAKARTA-COMPARISON.md) · [Jakarta source reviewed](https://github.com/benbaron/sca-jakarta-h2/tree/736c9150cb6b357fe020a3a644c9db0825e9e039/src/main/java/org/nonprofitbookkeeping)
 
 Jakarta owns the accounting records. Read one authorized company snapshot for a calendar
 year through quarter end. Retain transaction, posting, fund, item and allocation IDs
 with each projected value. Exchequer independently evaluates the same economic facts.
-No live database or Jakarta calculation was run for this source review.
+The initial mapping used source inspection. The linked Q1 test uses only synthetic data.
 
 ## Reading the catalog
 
@@ -56,7 +58,7 @@ The final two sheets have document responsibilities below.
 | FundTransfers | Posted FundTransfer links | Pair in-company legs. Branch transfers require separate counterparty evidence. |
 | Notes | Period-specific disclosure source required | Preserve explanations, author and approval history with the return. No named binding. |
 
-## First comparison to implement in Jakarta
+## First comparison in Jakarta
 
 Use the [synthetic example](../examples/report.txt) with the
 [Jakarta sign convention](https://github.com/benbaron/sca-jakarta-h2/blob/736c9150cb6b357fe020a3a644c9db0825e9e039/src/main/java/org/nonprofitbookkeeping/model/TxnSplit.java#L78-L85).
@@ -84,7 +86,7 @@ Keep ordinary bank timing separate from recognition and clearing.
 [JakartaMappingTest](../src/test/java/org/sca/exchequer/JakartaMappingTest.java)
 checks field coverage and the Exchequer side of the cash example. It cannot
 detect schema changes in a separate repository. Recheck each cited member when
-updating the Jakarta revision. Run the same fixture through Jakarta posting and
-report services next. Compare each amount before accepting the final difference.
+updating the Jakarta revision. See the linked comparison for the first run through Jakarta posting and
+report services. Compare each amount before accepting the final difference.
 Use a second company with identical fund codes to test isolation. Never substitute
 a sum over all posting types for a declared fund balance.
