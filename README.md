@@ -4,6 +4,8 @@ Independent reference model for the 2026-03 workbook. This tool has no database 
 
 Start with the [20-sheet audit](docs/COVERAGE.md), the [Jakarta field mapping](docs/JAKARTA-MAPPING.md) and the [comparison plan](docs/JAKARTA-COMPARISON.md).
 
+See the [Jakarta comparison results and missing reporting windows](docs/JAKARTA-OUTPUT-GAPS.md).
+
 ## Use accounting names
 
 [WorkbookNames](src/main/java/org/sca/exchequer/WorkbookNames.java) defines the
